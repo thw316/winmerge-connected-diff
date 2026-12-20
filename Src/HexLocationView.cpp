@@ -314,9 +314,23 @@ void CHexLocationView::OnDraw(CDC* pDC)
 		CalculateBlocks();
 
 	COptionsMgr* pOptionsMgr = GetOptionsMgr();
-	const COLORREF clrDiff = static_cast<COLORREF>(pOptionsMgr->GetInt(OPT_CLR_DIFF));
-	const COLORREF clrDeleted = static_cast<COLORREF>(pOptionsMgr->GetInt(OPT_CLR_DIFF_DELETED));
-	const COLORREF clrSelDiff = static_cast<COLORREF>(pOptionsMgr->GetInt(OPT_CLR_SELECTED_DIFF));
+	const bool bAccessibleOverview = pOptionsMgr->GetBool(OPT_VIEW_CONNECT_DIFF_BLOCKS);
+	const bool bDarkBg = ((GetRValue(clrBarBg) * 299 + GetGValue(clrBarBg) * 587 + GetBValue(clrBarBg) * 114) / 1000) < 128;
+	const int dpiY = dc.GetDeviceCaps(LOGPIXELSY);
+	const int minOverviewPx = bAccessibleOverview
+		? (std::max)(3, ::MulDiv(3, (dpiY > 0) ? dpiY : 96, 96))
+		: 1;
+
+	const COLORREF clrDiff = bAccessibleOverview
+		? (bDarkBg ? RGB(245, 158, 11) : RGB(217, 119, 6))       // #F59E0B / #D97706
+		: static_cast<COLORREF>(pOptionsMgr->GetInt(OPT_CLR_DIFF));
+	const COLORREF clrDeleted = bAccessibleOverview
+		? (bDarkBg ? RGB(244, 63, 94) : RGB(225, 29, 72))        // #F43F5E / #E11D48
+		: static_cast<COLORREF>(pOptionsMgr->GetInt(OPT_CLR_DIFF_DELETED));
+	const COLORREF clrSelDiff = bAccessibleOverview
+		? (bDarkBg ? RGB(3, 105, 161) : RGB(125, 211, 252))      // #0369A1 / #7DD3FC
+		: static_cast<COLORREF>(pOptionsMgr->GetInt(OPT_CLR_SELECTED_DIFF));
+	const COLORREF clrFocusRing = bDarkBg ? RGB(56, 189, 248) : RGB(2, 132, 199); // #38BDF8 / #0284C7
 
 	for (int pane = 0; pane < pDoc->m_nBuffers; ++pane)
 	{
@@ -324,6 +338,8 @@ void CHexLocationView::OnDraw(CDC* pDC)
 		{
 			const COLORREF cr = (span.kind == HexLocationMap::DiffKind::Missing) ? clrDeleted : clrDiff;
 			CRect r(m_bar[pane].left, span.topY, m_bar[pane].right, span.bottomY);
+			if (r.Height() < minOverviewPx)
+				r.bottom = (std::min)(static_cast<long>(m_bar[pane].bottom), r.top + minOverviewPx);
 			DrawRect(&dc, r, cr, false);
 		}
 	}
@@ -340,12 +356,20 @@ void CHexLocationView::OnDraw(CDC* pDC)
 		int topY = static_cast<int>(startLine * m_metrics.lineInPix + yOffset);
 		int bottomY = static_cast<int>(endLine * m_metrics.lineInPix + yOffset);
 		topY = (std::clamp)(topY, yOffset, yOffset + m_metrics.barHeight - 1);
-		bottomY = (std::clamp)(bottomY, topY + 1, yOffset + m_metrics.barHeight);
+		bottomY = (std::clamp)(bottomY, topY + minOverviewPx, yOffset + m_metrics.barHeight);
 
 		for (int pane = 0; pane < pDoc->m_nBuffers; ++pane)
 		{
 			CRect r(m_bar[pane].left, topY, m_bar[pane].right, bottomY);
 			DrawRect(&dc, r, clrSelDiff, false);
+			if (bAccessibleOverview)
+			{
+				CRect focusRect(r);
+				focusRect.DeflateRect(1, 0);
+				if (focusRect.Height() < minOverviewPx)
+					focusRect.bottom = focusRect.top + minOverviewPx;
+				dc.Draw3dRect(focusRect, clrFocusRing, clrFocusRing);
+			}
 		}
 		DrawDiffMarker(&dc, topY);
 	}
@@ -416,6 +440,15 @@ void CHexLocationView::DrawDiffMarker(CDC* pDC, int yCoord)
 	points[2].y = yCoord + markerHalf;
 
 	COLORREF clrBlue = GetSysColor(COLOR_ACTIVECAPTION);
+	if (GetOptionsMgr()->GetBool(OPT_VIEW_CONNECT_DIFF_BLOCKS))
+	{
+		SyntaxColors* pSyntaxColors = theApp.GetMainSyntaxColors();
+		const COLORREF clrBarBg = (pSyntaxColors != nullptr)
+			? pSyntaxColors->GetColor(COLORINDEX_BKGND)
+			: GetSysColor(COLOR_WINDOW);
+		const bool bDarkBg = ((GetRValue(clrBarBg) * 299 + GetGValue(clrBarBg) * 587 + GetBValue(clrBarBg) * 114) / 1000) < 128;
+		clrBlue = bDarkBg ? RGB(56, 189, 248) : RGB(2, 132, 199); // #38BDF8 / #0284C7
+	}
 	CPen penDarkBlue(PS_SOLID, 0, CEColor::GetDarkenColor(clrBlue, 0.9f));
 	CPen* pOldPen = pDC->SelectObject(&penDarkBlue);
 	CBrush brushBlue(clrBlue);

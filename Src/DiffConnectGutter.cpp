@@ -79,7 +79,66 @@ COLORREF DeriveBlockBorderColor(COLORREF fillClr, bool isDarkBg, bool isSelected
 		std::clamp(b, 0, 255));
 }
 
-COLORREF GetDiffBaseFillColor(const CMergeEditView& view, const DIFFRANGE& diff, bool isSelected)
+COLORREF GetSemanticAccentColor(DiffConnectMap::DiffSemanticKind kind, bool isDarkBg)
+{
+	switch (kind)
+	{
+	case DiffConnectMap::DiffSemanticKind::Addition:
+		return isDarkBg ? RGB(16, 185, 129) : RGB(5, 150, 105);   // #10B981 / #059669
+	case DiffConnectMap::DiffSemanticKind::Deletion:
+		return isDarkBg ? RGB(244, 63, 94) : RGB(225, 29, 72);    // #F43F5E / #E11D48
+	case DiffConnectMap::DiffSemanticKind::Moved:
+	case DiffConnectMap::DiffSemanticKind::Modification:
+		return isDarkBg ? RGB(245, 158, 11) : RGB(217, 119, 6);   // #F59E0B / #D97706
+	default:
+		return isDarkBg ? RGB(148, 163, 184) : RGB(100, 116, 139);
+	}
+}
+
+COLORREF GetFocusRingColor(bool isDarkBg)
+{
+	// WCAG 2.1 SC 1.4.11 >= 3:1 non-text contrast against dark (#0F172A) and light (#FAFAFA) editors.
+	return isDarkBg ? RGB(56, 189, 248) : RGB(2, 132, 199);       // #38BDF8 / #0284C7
+}
+
+wchar_t GetSemanticSymbol(DiffConnectMap::DiffSemanticKind kind)
+{
+	switch (kind)
+	{
+	case DiffConnectMap::DiffSemanticKind::Addition:
+		return L'+';
+	case DiffConnectMap::DiffSemanticKind::Deletion:
+		return L'-';
+	case DiffConnectMap::DiffSemanticKind::Moved:
+	case DiffConnectMap::DiffSemanticKind::Modification:
+		return L'~';
+	default:
+		return L'\0';
+	}
+}
+
+std::array<bool, 3> ComputePaneEmptyFlags(const DIFFRANGE& diff, int nBuffers)
+{
+	std::array<bool, 3> empty = { false, false, false };
+	const int count = std::clamp(nBuffers, 0, 3);
+	for (int p = 0; p < count; ++p)
+		empty[static_cast<size_t>(p)] = (diff.blank[p] >= 0 && diff.blank[p] <= diff.dbegin);
+	return empty;
+}
+
+bool IsDiffMovedOnView(const CMergeEditView& view, const DIFFRANGE& diff)
+{
+	const int nLineCount = view.GetLineCount();
+	if (diff.dbegin < 0 || diff.dbegin >= nLineCount)
+		return false;
+	return (view.GetLineFlags(diff.dbegin) & LF_MOVED) != 0;
+}
+
+COLORREF GetDiffBaseFillColor(
+	const CMergeEditView& view,
+	const DIFFRANGE& diff,
+	DiffConnectMap::DiffSemanticKind kind,
+	bool isSelected)
 {
 	const COLORSETTINGS& colors = view.GetCachedColors();
 	const int nLineCount = view.GetLineCount();
@@ -91,6 +150,12 @@ COLORREF GetDiffBaseFillColor(const CMergeEditView& view, const DIFFRANGE& diff,
 		return isSelected ? static_cast<COLORREF>(colors.clrSelSNP) : static_cast<COLORREF>(colors.clrSNP);
 	if (flags & LF_MOVED)
 		return isSelected ? static_cast<COLORREF>(colors.clrSelMoved) : static_cast<COLORREF>(colors.clrMoved);
+	if (kind == DiffConnectMap::DiffSemanticKind::Deletion)
+	{
+		const CEColor delClr = isSelected ? colors.clrSelDiffDeleted : colors.clrDiffDeleted;
+		if (delClr != CLR_NONE)
+			return static_cast<COLORREF>(delClr);
+	}
 	return isSelected ? static_cast<COLORREF>(colors.clrSelDiff) : static_cast<COLORREF>(colors.clrDiff);
 }
 
@@ -153,19 +218,12 @@ void DrawRowPairConnectors(
 	const Gdiplus::GraphicsState savedState = graphics.Save();
 	graphics.SetClip(Gdiplus::Rect(0, clipTop, stripRect.Width(), clipBottom - clipTop));
 
-	const float normalWidth = (std::max)(1.0f, (1.25f * static_cast<float>(dpiX)) / 96.0f);
-	const float activeWidth = (std::max)(1.5f, (1.85f * static_cast<float>(dpiX)) / 96.0f);
+	const float normalWidth = (std::max)(1.0f, (1.35f * static_cast<float>(dpiX)) / 96.0f);
+	const float activeWidth = (std::max)(1.5f, (2.0f * static_cast<float>(dpiX)) / 96.0f);
 
-	const Gdiplus::Color normalClr = isDark
-		? Gdiplus::Color(220, 142, 148, 158)
-		: Gdiplus::Color(225, 124, 130, 140);
-
-	const COLORREF selBorderClr = DeriveBlockBorderColor(
-		static_cast<COLORREF>(leftView.GetCachedColors().clrSelDiff), isDark, true);
+	const COLORREF focusClr = GetFocusRingColor(isDark);
 	const Gdiplus::Color activeClr(
-		255, GetRValue(selBorderClr), GetGValue(selBorderClr), GetBValue(selBorderClr));
-
-	Gdiplus::Pen normalPen(normalClr, normalWidth);
+		255, GetRValue(focusClr), GetGValue(focusClr), GetBValue(focusClr));
 	Gdiplus::Pen activePen(activeClr, activeWidth);
 
 	const int currentDiff = pDoc->GetCurrentDiff();
@@ -196,22 +254,26 @@ void DrawRowPairConnectors(
 		}
 	};
 
-	auto drawOneDiff = [&](int nDiff, Gdiplus::Pen& pen)
+	auto drawOneDiff = [&](int nDiff, bool isSelected)
 	{
 		DIFFRANGE diff;
 		if (!pDoc->m_diffList.GetDiff(nDiff, diff))
 			return;
 		if (diff.op == OP_TRIVIAL)
 			return;
-		if (!DiffConnectMap::ShouldConnectAdjacentPanes(
-				pDoc->m_nBuffers,
-				diff.op == OP_1STONLY,
-				diff.op == OP_3RDONLY,
-				leftView.m_nThisPane,
-				rightView.m_nThisPane))
-		{
+
+		const auto paneEmpty = ComputePaneEmptyFlags(diff, pDoc->m_nBuffers);
+		const bool isMoved = IsDiffMovedOnView(leftView, diff) || IsDiffMovedOnView(rightView, diff);
+		const auto kind = DiffConnectMap::ClassifyConnectorDiffKind(
+			pDoc->m_nBuffers,
+			leftView.m_nThisPane,
+			rightView.m_nThisPane,
+			isMoved,
+			diff.op == OP_1STONLY,
+			diff.op == OP_3RDONLY,
+			paneEmpty);
+		if (kind == DiffConnectMap::DiffSemanticKind::None)
 			return;
-		}
 
 		const auto spanL = ComputeViewBlockSpan(leftView, diff);
 		const auto spanR = ComputeViewBlockSpan(rightView, diff);
@@ -229,12 +291,29 @@ void DrawRowPairConnectors(
 			return;
 
 		const auto bz = DiffConnectMap::ComputeClassicBezier(0.0f, stripW, midYL, midYR);
-		graphics.DrawBezier(
-			&pen,
-			Gdiplus::PointF(bz.x0, bz.y0),
-			Gdiplus::PointF(bz.x1, bz.y1),
-			Gdiplus::PointF(bz.x2, bz.y2),
-			Gdiplus::PointF(bz.x3, bz.y3));
+		if (isSelected)
+		{
+			graphics.DrawBezier(
+				&activePen,
+				Gdiplus::PointF(bz.x0, bz.y0),
+				Gdiplus::PointF(bz.x1, bz.y1),
+				Gdiplus::PointF(bz.x2, bz.y2),
+				Gdiplus::PointF(bz.x3, bz.y3));
+		}
+		else
+		{
+			const COLORREF accentClr = GetSemanticAccentColor(kind, isDark);
+			const BYTE alpha = isDark ? 170 : 180;
+			Gdiplus::Pen semanticPen(
+				Gdiplus::Color(alpha, GetRValue(accentClr), GetGValue(accentClr), GetBValue(accentClr)),
+				normalWidth);
+			graphics.DrawBezier(
+				&semanticPen,
+				Gdiplus::PointF(bz.x0, bz.y0),
+				Gdiplus::PointF(bz.x1, bz.y1),
+				Gdiplus::PointF(bz.x2, bz.y2),
+				Gdiplus::PointF(bz.x3, bz.y3));
+		}
 	};
 
 	for (int nDiff = pDoc->m_diffList.FirstSignificantDiff();
@@ -243,13 +322,13 @@ void DrawRowPairConnectors(
 	{
 		if (nDiff == currentDiff)
 			continue;
-		drawOneDiff(nDiff, normalPen);
+		drawOneDiff(nDiff, false);
 	}
 
 	if (currentDiff >= 0 && currentDiff < pDoc->m_diffList.GetSize() &&
 		pDoc->m_diffList.IsDiffSignificant(currentDiff))
 	{
-		drawOneDiff(currentDiff, activePen);
+		drawOneDiff(currentDiff, true);
 	}
 
 	graphics.Restore(savedState);
@@ -264,6 +343,12 @@ int GetConnectorGapWidth(HWND hWnd)
 {
 	const int dpiX = GetWindowDpiX(hWnd);
 	return (std::max)(18, ::MulDiv(32, dpiX, 96));
+}
+
+int GetSemanticSymbolColumnWidth(HWND hWnd)
+{
+	const int dpiX = GetWindowDpiX(hWnd);
+	return (std::max)(12, ::MulDiv(16, dpiX, 96));
 }
 
 std::vector<DiffConnectMap::AnchorPair> BuildViewScrollAnchors(
@@ -434,15 +519,20 @@ void DrawConnectorStrip(CDC* pDC, CSplitterWndEx& splitter, const CRect& rect)
 	CBitmap* pOldBmp = memDC.SelectObject(&bmp);
 
 	bool isDark = DarkMode::isEnabled();
+	COLORREF clrChannelBg = isDark ? RGB(30, 41, 59) : RGB(241, 245, 249);
 	if (leftCol >= 0)
 	{
 		auto* pSampleView = dynamic_cast<CMergeEditView*>(splitter.GetPane(0, leftCol));
 		if (pSampleView != nullptr)
+		{
 			isDark = IsColorDark(static_cast<COLORREF>(pSampleView->GetColor(COLORINDEX_WHITESPACE)));
+			const CEColor marginClr = pSampleView->GetColor(COLORINDEX_SELMARGIN);
+			if (marginClr != CLR_NONE)
+				clrChannelBg = static_cast<COLORREF>(marginClr);
+		}
 	}
 
-	const COLORREF clrChannelBg = isDark ? RGB(37, 37, 39) : RGB(236, 236, 239);
-	const COLORREF clrEdgeLine = isDark ? RGB(62, 62, 66) : RGB(208, 208, 214);
+	const COLORREF clrEdgeLine = DeriveBlockBorderColor(clrChannelBg, isDark, false);
 
 	memDC.FillSolidRect(0, 0, w, h, clrChannelBg);
 	memDC.FillSolidRect(0, 0, 1, h, clrEdgeLine);
@@ -481,6 +571,7 @@ void DrawPaneDiffBorders(CDC* pCacheDC, CMergeEditView& view, const CRect& rcCli
 		return;
 
 	const int topMargin = view.GetTopMarginHeight();
+	const int marginW = view.GetMarginWidth();
 	const int lineH = (std::max)(1, view.GetLineHeight());
 	const int topSub = view.GetTopSubLine();
 	const int paneW = rcClient.Width();
@@ -492,15 +583,38 @@ void DrawPaneDiffBorders(CDC* pCacheDC, CMergeEditView& view, const CRect& rcCli
 	const int dpiX = GetWindowDpiX(view.GetSafeHwnd());
 	const int dpiY = GetWindowDpiY(view.GetSafeHwnd());
 	const int borderPx = (std::max)(1, ::MulDiv(1, dpiY, 96));
+	const int focusPx = (std::max)(borderPx, ::MulDiv(2, dpiY, 96));
 	const int seamPx = (std::max)(2, ::MulDiv(2, dpiY, 96));
-	const int accentBarPx = (std::max)(2, ::MulDiv(3, dpiX, 96));
+	const int gutterBarPx = (std::max)(2, ::MulDiv(3, dpiX, 96));
+	const int symColW = GetSemanticSymbolColumnWidth(view.GetSafeHwnd());
+	const int barX = (marginW >= gutterBarPx) ? (marginW - gutterBarPx) : 0;
+	const int symLeft = view.GetSelectionMargin() ? (2 + view.GetMarginIconSize()) : 0;
+	const int symRight = (std::min)(symLeft + symColW, barX);
+	const bool drawSymbols = (symRight - symLeft >= (std::max)(8, ::MulDiv(10, dpiX, 96)));
 
 	const int currentDiff = pDoc->GetCurrentDiff();
 	const int paneIndex = view.m_nThisPane;
 	const int paneCount = pDoc->m_nBuffers;
+	const COLORREF focusClr = GetFocusRingColor(isDark);
+
+	// Create RAII font before SaveDC so RestoreDC always deselects it before CFont destruction.
+	CFont symbolFont;
+	if (drawSymbols)
+	{
+		const int fontPx = (std::max)(8, (std::min)(lineH - 2, ::MulDiv(12, dpiY, 96)));
+		symbolFont.CreateFont(
+			-fontPx, 0, 0, 0, FW_BOLD, FALSE, FALSE, 0,
+			DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
+			CLEARTYPE_QUALITY, FIXED_PITCH | FF_MODERN, _T("Consolas"));
+	}
 
 	const int savedDC = pCacheDC->SaveDC();
 	pCacheDC->IntersectClipRect(0, topMargin, paneW, paneH);
+	pCacheDC->SetBkMode(TRANSPARENT);
+	if (drawSymbols && symbolFont.GetSafeHandle() != nullptr)
+		pCacheDC->SelectObject(&symbolFont);
+
+	const int textStartX = (marginW > 0) ? marginW : 0;
 
 	auto drawDiffFrame = [&](int nDiff, bool isSelected)
 	{
@@ -509,14 +623,18 @@ void DrawPaneDiffBorders(CDC* pCacheDC, CMergeEditView& view, const CRect& rcCli
 			return;
 		if (diff.op == OP_TRIVIAL)
 			return;
-		if (!DiffConnectMap::ShouldShowDiffBlockOnPane(
-				paneCount,
-				diff.op == OP_1STONLY,
-				diff.op == OP_3RDONLY,
-				paneIndex))
-		{
+
+		const auto paneEmpty = ComputePaneEmptyFlags(diff, paneCount);
+		const bool isMoved = IsDiffMovedOnView(view, diff);
+		const auto kind = DiffConnectMap::ClassifyPaneDiffKind(
+			paneCount,
+			paneIndex,
+			isMoved,
+			diff.op == OP_1STONLY,
+			diff.op == OP_3RDONLY,
+			paneEmpty);
+		if (kind == DiffConnectMap::DiffSemanticKind::None)
 			return;
-		}
 
 		const auto span = ComputeViewBlockSpan(view, diff);
 		if (span.isHiddenByFilter)
@@ -527,29 +645,58 @@ void DrawPaneDiffBorders(CDC* pCacheDC, CMergeEditView& view, const CRect& rcCli
 		if (yBottom < topMargin - seamPx || yTop > paneH + seamPx)
 			return;
 
-		const COLORREF baseFill = GetDiffBaseFillColor(view, diff, isSelected);
-		const COLORREF borderClr = DeriveBlockBorderColor(baseFill, isDark, isSelected);
+		const COLORREF accentClr = GetSemanticAccentColor(kind, isDark);
+		const COLORREF baseFill = GetDiffBaseFillColor(view, diff, kind, isSelected);
+		const COLORREF subtleBorderClr = DeriveBlockBorderColor(baseFill, isDark, false);
 
 		if (span.isZeroRealLines)
 		{
 			const int seamH = isSelected ? (seamPx + borderPx) : seamPx;
 			const int seamTop = (std::max)(topMargin, yTop - seamH / 2);
-			pCacheDC->FillSolidRect(0, seamTop, paneW, seamH, borderClr);
+			const COLORREF seamClr = isSelected ? focusClr : accentClr;
+			pCacheDC->FillSolidRect(barX, seamTop, (std::max)(0, paneW - barX), seamH, seamClr);
 		}
 		else
 		{
-			const int framePx = isSelected ? (std::max)(borderPx, ::MulDiv(2, dpiY, 96)) : borderPx;
-			pCacheDC->FillSolidRect(0, yTop, paneW, framePx, borderClr);
-			pCacheDC->FillSolidRect(0, (std::max)(yTop, yBottom - framePx), paneW, framePx, borderClr);
+			const int blockH = yBottom - yTop;
+			// WCAG 2.1 SC 1.4.1 semantic vertical gutter bar beside the code text.
+			pCacheDC->FillSolidRect(barX, yTop, gutterBarPx, blockH, accentClr);
 
-			if (paneIndex == 0)
+			// WCAG 2.1 SC 1.4.1 non-color +/-/~ symbol in the dedicated margin column.
+			if (drawSymbols && symbolFont.GetSafeHandle() != nullptr)
 			{
-				pCacheDC->FillSolidRect(0, yTop, accentBarPx, yBottom - yTop, borderClr);
+				const wchar_t sym = GetSemanticSymbol(kind);
+				if (sym != L'\0')
+				{
+					const int symY = (std::max)(yTop, topMargin);
+					if (symY < paneH && symY + lineH <= yBottom + borderPx)
+					{
+						CRect rcSym(symLeft, symY, symRight, symY + lineH);
+						if (rcSym.Width() > 0)
+						{
+							pCacheDC->SetTextColor(accentClr);
+							wchar_t buf[2] = { sym, L'\0' };
+							::DrawTextW(pCacheDC->GetSafeHdc(), buf, 1, &rcSym, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+						}
+					}
+				}
 			}
-			else if (paneIndex == paneCount - 1)
+
+			if (isSelected)
 			{
-				pCacheDC->FillSolidRect(
-					(std::max)(0, paneW - accentBarPx), yTop, accentBarPx, yBottom - yTop, borderClr);
+				// Active Diff Hunk Focus Ring (#38BDF8 Dark / #0284C7 Light).
+				const int ringLeft = textStartX;
+				const int ringW = (std::max)(0, paneW - ringLeft);
+				pCacheDC->FillSolidRect(ringLeft, yTop, ringW, focusPx, focusClr);
+				pCacheDC->FillSolidRect(ringLeft, (std::max)(yTop, yBottom - focusPx), ringW, focusPx, focusClr);
+				pCacheDC->FillSolidRect(ringLeft, yTop, borderPx, blockH, focusClr);
+				pCacheDC->FillSolidRect((std::max)(ringLeft, paneW - focusPx), yTop, focusPx, blockH, focusClr);
+			}
+			else
+			{
+				const int frameW = (std::max)(0, paneW - barX);
+				pCacheDC->FillSolidRect(barX, yTop, frameW, borderPx, subtleBorderClr);
+				pCacheDC->FillSolidRect(barX, (std::max)(yTop, yBottom - borderPx), frameW, borderPx, subtleBorderClr);
 			}
 		}
 	};

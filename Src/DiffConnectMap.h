@@ -86,6 +86,101 @@ inline bool ShouldConnectAdjacentPanes(int nBuffers, bool is1stOnly, bool is3rdO
 	return true;
 }
 
+enum class DiffSemanticKind
+{
+	None = 0,
+	Addition,
+	Deletion,
+	Modification,
+	Moved
+};
+
+/**
+ * @brief Classify the WCAG semantic diff kind for a specific pane in a diff hunk.
+ *
+ * paneEmpty[p] is true when pane p has zero real lines in the hunk (all ghost lines).
+ */
+inline DiffSemanticKind ClassifyPaneDiffKind(
+	int nBuffers,
+	int paneIndex,
+	bool isMoved,
+	bool is1stOnly,
+	bool is3rdOnly,
+	const std::array<bool, 3>& paneEmpty)
+{
+	if (paneIndex < 0 || paneIndex >= nBuffers || nBuffers <= 0 || nBuffers > 3)
+		return DiffSemanticKind::None;
+	if (!ShouldShowDiffBlockOnPane(nBuffers, is1stOnly, is3rdOnly, paneIndex))
+		return DiffSemanticKind::None;
+	if (isMoved)
+		return DiffSemanticKind::Moved;
+
+	auto classifyPair = [](bool oldEmpty, bool newEmpty) -> DiffSemanticKind
+	{
+		if (oldEmpty && !newEmpty)
+			return DiffSemanticKind::Addition;
+		if (!oldEmpty && newEmpty)
+			return DiffSemanticKind::Deletion;
+		if (!oldEmpty && !newEmpty)
+			return DiffSemanticKind::Modification;
+		return DiffSemanticKind::None;
+	};
+
+	if (nBuffers < 3)
+		return classifyPair(paneEmpty[0], paneEmpty[1]);
+
+	if (is3rdOnly)
+		return classifyPair(paneEmpty[1], paneEmpty[2]);
+	if (is1stOnly)
+		return classifyPair(paneEmpty[0], paneEmpty[1]);
+
+	int nonEmptyCount = 0;
+	for (int p = 0; p < 3; ++p)
+	{
+		if (!paneEmpty[static_cast<size_t>(p)])
+			++nonEmptyCount;
+	}
+	if (nonEmptyCount == 0)
+		return DiffSemanticKind::None;
+	if (nonEmptyCount == 1)
+		return !paneEmpty[0] ? DiffSemanticKind::Deletion : DiffSemanticKind::Addition;
+	if (paneEmpty[static_cast<size_t>(paneIndex)])
+		return (paneIndex == 0) ? DiffSemanticKind::Addition : DiffSemanticKind::Deletion;
+	return DiffSemanticKind::Modification;
+}
+
+/**
+ * @brief Classify the WCAG semantic diff kind for a connector strip between two adjacent panes.
+ */
+inline DiffSemanticKind ClassifyConnectorDiffKind(
+	int nBuffers,
+	int leftPane,
+	int rightPane,
+	bool isMoved,
+	bool is1stOnly,
+	bool is3rdOnly,
+	const std::array<bool, 3>& paneEmpty)
+{
+	if (nBuffers <= 0 || nBuffers > 3)
+		return DiffSemanticKind::None;
+	if (!ShouldConnectAdjacentPanes(nBuffers, is1stOnly, is3rdOnly, leftPane, rightPane))
+		return DiffSemanticKind::None;
+	if (isMoved)
+		return DiffSemanticKind::Moved;
+	if (leftPane < 0 || rightPane < 0 || leftPane >= nBuffers || rightPane >= nBuffers)
+		return DiffSemanticKind::None;
+
+	const bool leftEmpty = paneEmpty[static_cast<size_t>(leftPane)];
+	const bool rightEmpty = paneEmpty[static_cast<size_t>(rightPane)];
+	if (leftEmpty && !rightEmpty)
+		return DiffSemanticKind::Addition;
+	if (!leftEmpty && rightEmpty)
+		return DiffSemanticKind::Deletion;
+	if (!leftEmpty && !rightEmpty)
+		return DiffSemanticKind::Modification;
+	return DiffSemanticKind::None;
+}
+
 /**
  * @brief Compute the visual subline span [topSubLine, bottomSubLine) of a diff block on one pane.
  */

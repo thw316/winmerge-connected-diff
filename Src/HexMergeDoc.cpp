@@ -598,6 +598,14 @@ static void Customize(IHexEditorWindow::Settings *settings)
 	//settings->iFontSize = 8;
 }
 
+static int ColorDistanceSq(COLORREF a, COLORREF b)
+{
+	const int dr = static_cast<int>(GetRValue(a)) - static_cast<int>(GetRValue(b));
+	const int dg = static_cast<int>(GetGValue(a)) - static_cast<int>(GetGValue(b));
+	const int db = static_cast<int>(GetBValue(a)) - static_cast<int>(GetBValue(b));
+	return dr * dr + dg * dg + db * db;
+}
+
 /**
  * @brief Customize a heksedit control's colors
  */
@@ -617,6 +625,29 @@ static void Customize(IHexEditorWindow::Colors *colors)
 	colors->iSelDiffTextColorValue = pOptionsMgr->GetInt(OPT_CLR_SELECTED_DIFF_TEXT);
 	if (colors->iSelDiffTextColorValue == 0xFFFFFFFF)
 		colors->iSelDiffTextColorValue = colors->iTextColorValue;
+
+	if (pOptionsMgr->GetBool(OPT_VIEW_CONNECT_DIFF_BLOCKS))
+	{
+		const COLORREF bg = colors->iBkColorValue;
+		const bool bDarkBg = ((GetRValue(bg) * 299 + GetGValue(bg) * 587 + GetBValue(bg) * 114) / 1000) < 128;
+		colors->iSepColorValue = bDarkBg ? RGB(51, 65, 85) : RGB(203, 213, 225);
+
+		// Hex compare highlights individual changed bytes (analogous to word/char diffs in text view).
+		// Prefer OPT_CLR_WORDDIFF when it provides stronger contrast against the editor background
+		// than the subtle full-line OPT_CLR_DIFF wash.
+		const COLORREF clrWordDiff = static_cast<COLORREF>(pOptionsMgr->GetInt(OPT_CLR_WORDDIFF));
+		if (clrWordDiff != CLR_NONE &&
+			ColorDistanceSq(bg, clrWordDiff) > ColorDistanceSq(bg, colors->iDiffBkColorValue))
+		{
+			colors->iDiffBkColorValue = clrWordDiff;
+			const COLORREF clrWordText = static_cast<COLORREF>(pOptionsMgr->GetInt(OPT_CLR_WORDDIFF_TEXT));
+			colors->iDiffTextColorValue = (clrWordText != CLR_NONE) ? clrWordText : colors->iTextColorValue;
+		}
+
+		// Active / selected diff bytes use WCAG sky-blue focus tint matching text focus rings.
+		colors->iSelDiffBkColorValue = bDarkBg ? RGB(3, 105, 161) : RGB(125, 211, 252);   // #0369A1 / #7DD3FC
+		colors->iSelDiffTextColorValue = bDarkBg ? RGB(248, 250, 252) : RGB(15, 23, 42);  // #F8FAFC / #0F172A
+	}
 }
 
 /**

@@ -903,6 +903,31 @@ void CMergeEditView::GetLineColors2(int nLineIndex, DWORD ignoreFlags, CEColor &
 		}
 		else if (dwLineFlags & LF_DIFF)
 		{
+			bool useSemanticDeletionFill = false;
+			if (!(dwLineFlags & LF_MOVED) && IsConnectDiffBlocksActive())
+			{
+				CMergeDoc* pDoc = GetDocument();
+				if (pDoc != nullptr)
+				{
+					const int nDiff = pDoc->m_diffList.LineToDiff(nLineIndex);
+					DIFFRANGE diff;
+					if (nDiff >= 0 && pDoc->m_diffList.GetDiff(nDiff, diff))
+					{
+						std::array<bool, 3> paneEmpty = { false, false, false };
+						for (int p = 0; p < pDoc->m_nBuffers && p < 3; ++p)
+							paneEmpty[static_cast<size_t>(p)] = (diff.blank[p] >= 0 && diff.blank[p] <= diff.dbegin);
+						const auto kind = DiffConnectMap::ClassifyPaneDiffKind(
+							pDoc->m_nBuffers,
+							m_nThisPane,
+							false,
+							diff.op == OP_1STONLY,
+							diff.op == OP_3RDONLY,
+							paneEmpty);
+						useSemanticDeletionFill = (kind == DiffConnectMap::DiffSemanticKind::Deletion);
+					}
+				}
+			}
+
 			if (lineInCurrentDiff)
 			{
 				if (dwLineFlags & LF_MOVED)
@@ -912,7 +937,9 @@ void CMergeEditView::GetLineColors2(int nLineIndex, DWORD ignoreFlags, CEColor &
 				}
 				else
 				{
-					crBkgnd = m_cachedColors.clrSelDiff;
+					crBkgnd = (useSemanticDeletionFill && m_cachedColors.clrSelDiffDeleted != CLR_NONE)
+						? m_cachedColors.clrSelDiffDeleted
+						: m_cachedColors.clrSelDiff;
 					crText = m_cachedColors.clrSelDiffText;
 				}
 			
@@ -926,7 +953,9 @@ void CMergeEditView::GetLineColors2(int nLineIndex, DWORD ignoreFlags, CEColor &
 				}
 				else
 				{
-					crBkgnd = m_cachedColors.clrDiff;
+					crBkgnd = (useSemanticDeletionFill && m_cachedColors.clrDiffDeleted != CLR_NONE)
+						? m_cachedColors.clrDiffDeleted
+						: m_cachedColors.clrDiff;
 					crText = m_cachedColors.clrDiffText;
 				}
 			}
@@ -4004,7 +4033,19 @@ void CMergeEditView::SetConnectDiffBlocks(bool bEnable, bool bRefreshView /*= tr
 {
 	m_bConnectDiffBlocks = bEnable;
 	if (bRefreshView && m_hWnd != nullptr)
+	{
+		RecalcHorzScrollBar();
+		UpdateCaret();
 		InvalidateScreenRect(true);
+	}
+}
+
+int CMergeEditView::GetMarginWidth(CDC *pdc /*= nullptr*/)
+{
+	int nMarginWidth = CGhostTextView::GetMarginWidth(pdc);
+	if ((pdc == nullptr || !pdc->IsPrinting()) && IsConnectDiffBlocksActive())
+		nMarginWidth += DiffConnectGutter::GetSemanticSymbolColumnWidth(GetSafeHwnd());
+	return nMarginWidth;
 }
 
 bool CMergeEditView::IsConnectDiffBlocksActive() const

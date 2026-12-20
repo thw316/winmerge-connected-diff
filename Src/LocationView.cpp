@@ -23,6 +23,8 @@
 #include "Bitmap.h"
 #include "memdc.h"
 #include "SyntaxColors.h"
+#include "MergeLineFlags.h"
+#include "DiffConnectMap.h"
 
 #ifdef _DEBUG
 #define new DEBUG_NEW
@@ -419,6 +421,12 @@ void CLocationView::OnDraw(CDC* pDC)
 	if (nCurDiff != -1)
 		pDoc->m_diffList.GetDiff(nCurDiff, diCur);
 
+	const bool bConnectDiffMode = pDoc->GetView(nGroup, 0)->IsConnectDiffBlocksActive();
+	const COLORREF editorBg = static_cast<COLORREF>(pDoc->GetView(nGroup, 0)->GetColor(COLORINDEX_WHITESPACE));
+	const bool bDarkEditor = ((GetRValue(editorBg) * 299 + GetGValue(editorBg) * 587 + GetBValue(editorBg) * 114) / 1000) < 128;
+	const int dpiY = dc.GetDeviceCaps(LOGPIXELSY);
+	const int minOverviewPx = (std::max)(3, ::MulDiv(3, (dpiY > 0) ? dpiY : 96, 96));
+
 	vector<DiffBlock>::const_iterator iter = m_diffBlocks.begin();
 	for (; iter != m_diffBlocks.end(); ++iter)
 	{
@@ -429,6 +437,16 @@ void CLocationView::OnDraw(CDC* pDC)
 
 		if ((nPrevEndY != (*iter).bottom_coord) || bInsideDiff)
 		{
+			DIFFRANGE blockDiff;
+			const bool hasBlockDiff = bConnectDiffMode &&
+				pDoc->m_diffList.GetDiff(static_cast<int>((*iter).diff_index), blockDiff);
+			std::array<bool, 3> paneEmpty = { false, false, false };
+			if (hasBlockDiff)
+			{
+				for (int p = 0; p < pDoc->m_nBuffers && p < 3; ++p)
+					paneEmpty[static_cast<size_t>(p)] = (blockDiff.blank[p] >= 0 && blockDiff.blank[p] <= blockDiff.dbegin);
+			}
+
 			for (int pane = 0; pane < pDoc->m_nBuffers; pane++)
 			{
 				if (pDoc->IsEditedAfterRescan(pane))
@@ -444,10 +462,51 @@ void CLocationView::OnDraw(CDC* pDC)
 					else if ((*iter).op == OP_DIFF)
 						DrawRect(&dc, r, RGB(255, 0, 0), false);
 				}
-				// Draw block
-				pDoc->GetView(0, pane)->GetLineColors2((*iter).top_line, 0, cr[pane], crt, bwh);
-				CRect r(m_bar[pane].left, (*iter).top_coord, m_bar[pane].right, (*iter).bottom_coord);
-				DrawRect(&dc, r, cr[pane], bInsideDiff);
+
+				if (hasBlockDiff)
+				{
+					CMergeEditView* pPaneView = pDoc->GetView(0, pane);
+					const bool isMoved = (pPaneView != nullptr &&
+						static_cast<int>((*iter).top_line) < pPaneView->GetLineCount())
+						? ((pPaneView->GetLineFlags(static_cast<int>((*iter).top_line)) & LF_MOVED) != 0)
+						: false;
+					const auto kind = DiffConnectMap::ClassifyPaneDiffKind(
+						pDoc->m_nBuffers,
+						pane,
+						isMoved,
+						blockDiff.op == OP_1STONLY,
+						blockDiff.op == OP_3RDONLY,
+						paneEmpty);
+					if (kind != DiffConnectMap::DiffSemanticKind::None)
+					{
+						COLORREF markerClr = bDarkEditor ? RGB(245, 158, 11) : RGB(217, 119, 6);
+						if (kind == DiffConnectMap::DiffSemanticKind::Addition)
+							markerClr = bDarkEditor ? RGB(16, 185, 129) : RGB(5, 150, 105);
+						else if (kind == DiffConnectMap::DiffSemanticKind::Deletion)
+							markerClr = bDarkEditor ? RGB(244, 63, 94) : RGB(225, 29, 72);
+
+						CRect r(m_bar[pane].left, (*iter).top_coord, m_bar[pane].right, (*iter).bottom_coord);
+						if (r.Height() < minOverviewPx)
+							r.bottom = (std::min)(static_cast<long>(m_bar[pane].bottom), r.top + minOverviewPx);
+						DrawRect(&dc, r, markerClr, bInsideDiff);
+						if (bInsideDiff)
+						{
+							const COLORREF focusClr = bDarkEditor ? RGB(56, 189, 248) : RGB(2, 132, 199);
+							CRect focusRect(r);
+							focusRect.DeflateRect(1, 0);
+							if (focusRect.Height() < minOverviewPx)
+								focusRect.bottom = focusRect.top + minOverviewPx;
+							dc.Draw3dRect(focusRect, focusClr, focusClr);
+						}
+					}
+				}
+				else
+				{
+					// Draw block
+					pDoc->GetView(0, pane)->GetLineColors2((*iter).top_line, 0, cr[pane], crt, bwh);
+					CRect r(m_bar[pane].left, (*iter).top_coord, m_bar[pane].right, (*iter).bottom_coord);
+					DrawRect(&dc, r, cr[pane], bInsideDiff);
+				}
 			}
 		}
 		nPrevEndY = (*iter).bottom_coord;

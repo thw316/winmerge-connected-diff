@@ -195,4 +195,47 @@ TEST(DiffConnectMapTest, ThreeWayHidesIdenticalSideBlockAndConnector)
 	EXPECT_TRUE(DiffConnectMap::ShouldConnectAdjacentPanes(2, false, true, 0, 1));
 }
 
+TEST(DiffConnectMapTest, SemanticClassificationTwoWayAndThreeWay)
+{
+	using Kind = DiffConnectMap::DiffSemanticKind;
+
+	// 2-way pure addition (Left empty, Right has lines).
+	const std::array<bool, 3> twoWayAdd = { true, false, false };
+	EXPECT_EQ(Kind::Addition, DiffConnectMap::ClassifyPaneDiffKind(2, 0, false, false, false, twoWayAdd));
+	EXPECT_EQ(Kind::Addition, DiffConnectMap::ClassifyPaneDiffKind(2, 1, false, false, false, twoWayAdd));
+	EXPECT_EQ(Kind::Addition, DiffConnectMap::ClassifyConnectorDiffKind(2, 0, 1, false, false, false, twoWayAdd));
+
+	// 2-way pure deletion (Left has lines, Right empty).
+	const std::array<bool, 3> twoWayDel = { false, true, false };
+	EXPECT_EQ(Kind::Deletion, DiffConnectMap::ClassifyPaneDiffKind(2, 0, false, false, false, twoWayDel));
+	EXPECT_EQ(Kind::Deletion, DiffConnectMap::ClassifyPaneDiffKind(2, 1, false, false, false, twoWayDel));
+	EXPECT_EQ(Kind::Deletion, DiffConnectMap::ClassifyConnectorDiffKind(2, 0, 1, false, false, false, twoWayDel));
+
+	// 2-way modification (both sides have real lines).
+	const std::array<bool, 3> twoWayMod = { false, false, false };
+	EXPECT_EQ(Kind::Modification, DiffConnectMap::ClassifyPaneDiffKind(2, 0, false, false, false, twoWayMod));
+	EXPECT_EQ(Kind::Modification, DiffConnectMap::ClassifyPaneDiffKind(2, 1, false, false, false, twoWayMod));
+	EXPECT_EQ(Kind::Modification, DiffConnectMap::ClassifyConnectorDiffKind(2, 0, 1, false, false, false, twoWayMod));
+
+	// Moved block overrides normal addition/deletion/modification.
+	EXPECT_EQ(Kind::Moved, DiffConnectMap::ClassifyPaneDiffKind(2, 0, true, false, false, twoWayMod));
+	EXPECT_EQ(Kind::Moved, DiffConnectMap::ClassifyConnectorDiffKind(2, 0, 1, true, false, false, twoWayMod));
+
+	// 3-way OP_3RDONLY (Left == Middle empty, Right adds lines).
+	const std::array<bool, 3> threeWayRightAdd = { true, true, false };
+	EXPECT_EQ(Kind::None, DiffConnectMap::ClassifyPaneDiffKind(3, 0, false, false, true, threeWayRightAdd));
+	EXPECT_EQ(Kind::Addition, DiffConnectMap::ClassifyPaneDiffKind(3, 1, false, false, true, threeWayRightAdd));
+	EXPECT_EQ(Kind::Addition, DiffConnectMap::ClassifyPaneDiffKind(3, 2, false, false, true, threeWayRightAdd));
+	EXPECT_EQ(Kind::None, DiffConnectMap::ClassifyConnectorDiffKind(3, 0, 1, false, false, true, threeWayRightAdd));
+	EXPECT_EQ(Kind::Addition, DiffConnectMap::ClassifyConnectorDiffKind(3, 1, 2, false, false, true, threeWayRightAdd));
+
+	// 3-way OP_1STONLY (Left has lines, Middle == Right empty -> pure deletion from Left).
+	const std::array<bool, 3> threeWayLeftDel = { false, true, true };
+	EXPECT_EQ(Kind::Deletion, DiffConnectMap::ClassifyPaneDiffKind(3, 0, false, true, false, threeWayLeftDel));
+	EXPECT_EQ(Kind::Deletion, DiffConnectMap::ClassifyPaneDiffKind(3, 1, false, true, false, threeWayLeftDel));
+	EXPECT_EQ(Kind::None, DiffConnectMap::ClassifyPaneDiffKind(3, 2, false, true, false, threeWayLeftDel));
+	EXPECT_EQ(Kind::Deletion, DiffConnectMap::ClassifyConnectorDiffKind(3, 0, 1, false, true, false, threeWayLeftDel));
+	EXPECT_EQ(Kind::None, DiffConnectMap::ClassifyConnectorDiffKind(3, 1, 2, false, true, false, threeWayLeftDel));
+}
+
 } // anonymous namespace
