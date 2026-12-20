@@ -1287,6 +1287,7 @@
     </ClCompile>
     <ClCompile Include="GhostTextBuffer.cpp" />
     <ClCompile Include="GhostTextView.cpp" />
+    <ClCompile Include="HexLocationView.cpp" />
     <ClCompile Include="HexMergeDoc.cpp" />
     <ClCompile Include="HexMergeFrm.cpp" />
     <ClCompile Include="HexMergeView.cpp" />
@@ -1698,6 +1699,8 @@
     <ClInclude Include="FolderCmp.h" />
     <ClInclude Include="GhostTextBuffer.h" />
     <ClInclude Include="GhostTextView.h" />
+    <ClInclude Include="HexLocationMap.h" />
+    <ClInclude Include="HexLocationView.h" />
     <ClInclude Include="HexMergeDoc.h" />
     <ClInclude Include="HexMergeFrm.h" />
     <ClInclude Include="heksedit.h" />

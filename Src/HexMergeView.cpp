@@ -17,6 +17,7 @@
 #include "MainFrm.h"
 #include "HexMergeView.h"
 #include "HexMergeDoc.h"
+#include "HexLocationView.h"
 #include "OptionsDef.h"
 #include "OptionsMgr.h"
 #include "Environment.h"
@@ -203,6 +204,11 @@ void CHexMergeView::OnVScroll(UINT nSBCode, UINT nPos, CScrollBar * pScrollBar)
 	{
 		GetScrollInfo(SB_VERT, &si);
 		pScrollBar->SetScrollInfo(&si, SIF_ALL | SIF_DISABLENOSCROLL);
+	}
+	if (CHexMergeDoc* pDoc = static_cast<CHexMergeDoc*>(GetDocument()))
+	{
+		if (CHexLocationView* pLocView = pDoc->GetLocationView())
+			pLocView->SyncState();
 	}
 }
 
@@ -472,6 +478,8 @@ void CHexMergeView::OnUpdateEditUndo(CCmdUI* pCmdUI)
 void CHexMergeView::OnEditUndo()
 {
 	m_pif->CMD_edit_undo();
+	if (CHexMergeDoc* pDoc = static_cast<CHexMergeDoc*>(GetDocument()))
+		pDoc->UpdateLocationView();
 }
 
 /**
@@ -488,6 +496,8 @@ void CHexMergeView::OnUpdateEditRedo(CCmdUI* pCmdUI)
 void CHexMergeView::OnEditRedo()
 {
 	m_pif->CMD_edit_redo();
+	if (CHexMergeDoc* pDoc = static_cast<CHexMergeDoc*>(GetDocument()))
+		pDoc->UpdateLocationView();
 }
 
 /**
@@ -496,6 +506,8 @@ void CHexMergeView::OnEditRedo()
 void CHexMergeView::OnEditCut()
 {
 	m_pif->CMD_edit_cut();
+	if (CHexMergeDoc* pDoc = static_cast<CHexMergeDoc*>(GetDocument()))
+		pDoc->UpdateLocationView();
 }
 
 /**
@@ -512,6 +524,8 @@ void CHexMergeView::OnEditCopy()
 void CHexMergeView::OnEditPaste()
 {
 	m_pif->CMD_edit_paste();
+	if (CHexMergeDoc* pDoc = static_cast<CHexMergeDoc*>(GetDocument()))
+		pDoc->UpdateLocationView();
 }
 
 /**
@@ -533,6 +547,8 @@ void CHexMergeView::OnEditGoto()
 void CHexMergeView::OnEditClear()
 {
 	m_pif->CMD_edit_clear();
+	if (CHexMergeDoc* pDoc = static_cast<CHexMergeDoc*>(GetDocument()))
+		pDoc->UpdateLocationView();
 }
 
 /**
@@ -557,6 +573,18 @@ BOOL CHexMergeView::PreTranslateMessage(MSG* pMsg)
 		if (m_pif->translate_accelerator(pMsg))
 			return TRUE;
 	}
+	if (pMsg->message == WM_CHAR ||
+		(pMsg->message == WM_KEYDOWN && (pMsg->wParam == VK_DELETE || pMsg->wParam == VK_BACK || pMsg->wParam == VK_INSERT)))
+	{
+		if (m_pif != nullptr && !GetReadOnly())
+		{
+			if (CHexMergeDoc* pDoc = static_cast<CHexMergeDoc*>(GetDocument()))
+			{
+				if (CHexLocationView* pLocView = pDoc->GetLocationView())
+					pLocView->MarkContentDirty();
+			}
+		}
+	}
 	return __super::PreTranslateMessage(pMsg);
 }
 
@@ -566,6 +594,9 @@ BOOL CHexMergeView::PreTranslateMessage(MSG* pMsg)
 void CHexMergeView::OnFirstdiff()
 {
 	m_pif->select_next_diff(TRUE);
+	if (CHexMergeDoc* pDoc = static_cast<CHexMergeDoc*>(GetDocument()))
+		if (CHexLocationView* pLocView = pDoc->GetLocationView())
+			pLocView->SyncState();
 }
 
 /**
@@ -574,6 +605,9 @@ void CHexMergeView::OnFirstdiff()
 void CHexMergeView::OnLastdiff()
 {
 	m_pif->select_prev_diff(TRUE);
+	if (CHexMergeDoc* pDoc = static_cast<CHexMergeDoc*>(GetDocument()))
+		if (CHexLocationView* pLocView = pDoc->GetLocationView())
+			pLocView->SyncState();
 }
 
 /**
@@ -582,6 +616,9 @@ void CHexMergeView::OnLastdiff()
 void CHexMergeView::OnNextdiff()
 {
 	m_pif->select_next_diff(FALSE);
+	if (CHexMergeDoc* pDoc = static_cast<CHexMergeDoc*>(GetDocument()))
+		if (CHexLocationView* pLocView = pDoc->GetLocationView())
+			pLocView->SyncState();
 }
 
 /**
@@ -590,6 +627,9 @@ void CHexMergeView::OnNextdiff()
 void CHexMergeView::OnPrevdiff()
 {
 	m_pif->select_prev_diff(FALSE);
+	if (CHexMergeDoc* pDoc = static_cast<CHexMergeDoc*>(GetDocument()))
+		if (CHexLocationView* pLocView = pDoc->GetLocationView())
+			pLocView->SyncState();
 }
 
 /** @brief Open help from mainframe when user presses F1*/
