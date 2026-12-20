@@ -14,12 +14,14 @@
 #include "SplitterWndEx.h"
 #include "EditorFilepathBar.h"
 #include "BasicFlatStatusBar.h"
+#include "LocationBar.h"
 #include "MergeFrameCommon.h"
 
 #define HEKSEDIT_INTERFACE_VERSION 3
 #include "heksedit.h"
 
 class CHexMergeDoc;
+class CHexLocationView;
 
 /** 
  * @brief Frame class for file compare, handles panes, statusbar etc.
@@ -48,9 +50,14 @@ public:
 protected:
 	CSplitterWndEx m_wndSplitter;
 	CEditorFilePathBar m_wndFilePathBar;
+	CLocationBar m_wndLocationBar;
+	CHexLocationView* m_pLocationView;
 	CBasicFlatStatusBar m_wndStatusBar[3];
 	SCROLLINFO m_HScrollInfo[3];
 	SCROLLINFO m_VScrollInfo[3];
+	int m_nLastSplitterLeft;
+	int m_nLastSplitterRight;
+	int m_nLastFrameBottom;
 // Overrides
 public:
 	// ClassWizard generated virtual function overrides
@@ -74,8 +81,10 @@ private:
 	CHexMergeDoc * m_pMergeDoc;
 
 	//{{AFX_MSG(CHexMergeFrame)
+	afx_msg int OnCreate(LPCREATESTRUCT lpCreateStruct);
 	afx_msg void OnMDIActivate(BOOL bActivate, CWnd* pActivateWnd, CWnd* pDeactivateWnd);
 	afx_msg void OnSize(UINT nType, int cx, int cy);
+	afx_msg void OnTimer(UINT_PTR nIDEvent);
 	afx_msg void OnIdleUpdateCmdUI();
 	afx_msg void OnViewSplitVertically();
 	afx_msg void OnUpdateViewSplitVertically(CCmdUI* pCmdUI);

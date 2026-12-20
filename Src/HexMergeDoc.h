@@ -19,6 +19,7 @@
 struct IDirDoc;
 class CHexMergeFrame;
 class CHexMergeView;
+class CHexLocationView;
 
 /**
  * @brief Document class for bytewise merging two files presented as hexdumps
@@ -52,6 +53,10 @@ protected: // create from serialization only
 	// Operations
 public:	
 	void SetMergeViews(CHexMergeView * pView[]);
+	CHexMergeView *GetView(int pane) const { return (pane >= 0 && pane < m_nBuffers) ? m_pView[pane] : nullptr; }
+	void SetLocationView(CHexLocationView * pLocationView) { m_pLocationView = pLocationView; }
+	CHexLocationView *GetLocationView() const { return m_pLocationView; }
+	void UpdateLocationView();
 	CHexMergeView *GetActiveMergeView() const;
 
 	// Overrides
@@ -113,6 +118,7 @@ private:
 // Implementation data
 protected:
 	CHexMergeView * m_pView[3]; /**< Pointer to left/right view */
+	CHexLocationView * m_pLocationView; /**< Pointer to hex location view */
 	IDirDoc * m_pDirDoc;
 	String m_strDesc[3]; /**< Left/right side description text */
 	BUFFERTYPE m_nBufferType[3];
