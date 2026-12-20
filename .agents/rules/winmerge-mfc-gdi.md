@@ -39,5 +39,5 @@ Apply these rules whenever editing C++, header, resource, or project files in th
 
 ## 5. Fork Hygiene (Upstream-Sync Friendly)
 
-- This repo is a fork of `WinMerge/winmerge`. Keep Araxis-style features and custom painting logic modular in dedicated `.h`/`.cpp` files wherever practical, leaving only minimal, well-scoped hooks in high-churn upstream files (`MergeEditView.cpp`, `LocationView.cpp`, `Merge.rc`, `MainFrm.cpp`).
+- This repo is a fork of `WinMerge/winmerge`. Keep custom connected-diff features and custom painting logic modular in dedicated `.h`/`.cpp` files wherever practical, leaving only minimal, well-scoped hooks in high-churn upstream files (`MergeEditView.cpp`, `LocationView.cpp`, `Merge.rc`, `MainFrm.cpp`).
 - Avoid unrelated refactoring in upstream files so future upstream merges/cherry-picks stay low-conflict.

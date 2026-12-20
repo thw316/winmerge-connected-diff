@@ -3,7 +3,7 @@ name: capture-winmerge-ui
 description: >-
   Capture High-DPI screenshots of the running local WinMergeU.exe window (and
   optionally cycle through its comparison tabs) to visually verify UI, theme,
-  and Araxis-style rendering changes using read_file. Use after building and
+  and connected-diff rendering changes using read_file. Use after building and
   launching WinMergeU.exe when verifying visual changes.
 ---
 

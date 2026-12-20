@@ -176,8 +176,8 @@ Per `Src\Merge.cpp` (`CreateOptionManager`), when `winmerge.ini` exists beside
 ## Step 7: Auto-Launch Comparison Test Samples
 
 After a successful build (and confirming `Build\x64\Release\winmerge.ini` exists),
-automatically launch the built `WinMergeU.exe` to open the multi-tab `.WinMerge`
-project (`D:\projects\winmerge-araxis-style_test_sample\test-samples.WinMerge`),
+automatically launch the built `WinMergeU.exe` to open the sibling multi-tab `.WinMerge`
+project (`<repo>_test_sample\test-samples.WinMerge`),
 which compares both the binary sample (`BootISP2269_AB.bin`) and the C source
 sample (`FWPret_Flash.c`) in one WinMerge window.
 
@@ -188,8 +188,9 @@ immediately for GUI-subsystem executables and the command runner's Job Object
 terminates `WinMergeU.exe` as soon as the command finishes.
 
 ```powershell
-$exe = 'D:\projects\winmerge-araxis-style\Build\x64\Release\WinMergeU.exe'
-$proj = 'D:\projects\winmerge-araxis-style_test_sample\test-samples.WinMerge'
+$repoRoot = (Get-Location).Path
+$exe = Join-Path $repoRoot 'Build\x64\Release\WinMergeU.exe'
+$proj = "${repoRoot}_test_sample\test-samples.WinMerge"
 Start-Process -FilePath $exe -ArgumentList @($proj) -Wait
 ```
 
@@ -202,7 +203,7 @@ Get-Process WinMergeU -ErrorAction SilentlyContinue | Select-Object Id, ProcessN
 - Only skip auto-launch if the user explicitly asks not to open the UI or asks
   to compare different paths.
 - To add more default verification tabs later (e.g., folder compare or 3-way
-  compare), add another `<paths>` block to `D:\projects\winmerge-araxis-style_test_sample\test-samples.WinMerge`.
+  compare), add another `<paths>` block to `<repo>_test_sample\test-samples.WinMerge`.
 - Because the window stays open as a background daemon task after a build,
   Step 2 (checking/stopping the running `WinMergeU.exe` from this repo, or
   killing its daemon task) is especially important before the next rebuild.

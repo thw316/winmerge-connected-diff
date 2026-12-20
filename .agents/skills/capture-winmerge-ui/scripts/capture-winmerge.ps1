@@ -2,10 +2,15 @@ param(
     [string]$OutDir = "Build\Screenshots",
     [int]$Tabs = 1,
     [int]$WaitSeconds = 5,
-    [string]$ExePathMatch = "winmerge-araxis-style\Build\"
+    [string]$ExePathMatch = ""
 )
 
 $ErrorActionPreference = "Stop"
+
+if (-not $ExePathMatch) {
+    $repoRoot = (Resolve-Path (Join-Path $PSScriptRoot "..\..\..\..")).Path
+    $ExePathMatch = Join-Path $repoRoot "Build\"
+}
 
 Add-Type -AssemblyName System.Drawing
 Add-Type -AssemblyName System.Windows.Forms
