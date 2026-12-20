@@ -600,6 +600,9 @@
     <ClCompile Include="GhostTextView.cpp">
       <Filter>MFCGui\MDIChild\TextTableCompare\Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="DiffConnectGutter.cpp">
+      <Filter>MFCGui\MDIChild\TextTableCompare\Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="HexLocationView.cpp">
       <Filter>MFCGui\MDIChild\BinaryCompare\Source Files</Filter>
     </ClCompile>
@@ -1455,6 +1458,12 @@
       <Filter>MFCGui\MDIChild\TextTableCompare\Header Files</Filter>
     </ClInclude>
     <ClInclude Include="GhostTextView.h">
+      <Filter>MFCGui\MDIChild\TextTableCompare\Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="DiffConnectMap.h">
+      <Filter>MFCGui\MDIChild\TextTableCompare\Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="DiffConnectGutter.h">
       <Filter>MFCGui\MDIChild\TextTableCompare\Header Files</Filter>
     </ClInclude>
     <ClInclude Include="MergeLineFlags.h">

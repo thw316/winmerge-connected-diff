@@ -22,6 +22,19 @@ public:
 		m_cxBorder = m_cyBorder = bHide ? 0 : 2;
 		m_bHideBorders = bHide;
 	}
+	void SetConnectDiffBlocks(bool bEnable);
+	bool IsConnectDiffBlocks() const { return m_bConnectDiffBlocks; }
+	int GetEffectiveColGap() const { return m_cxSplitterGap; }
+	int GetVirtualTopSubLine(int row = 0) const
+	{
+		return (row >= 0 && row < 2) ? m_connectVirtualTop[row] : 0;
+	}
+	void SetVirtualTopSubLine(int row, int vTop)
+	{
+		if (row >= 0 && row < 2)
+			m_connectVirtualTop[row] = (vTop > 0) ? vTop : 0;
+	}
+	void InvalidateConnectorBars();
 	void FlipSplit();
 
 	int HitTest(CPoint pt) const;
@@ -46,9 +59,12 @@ private:
 	bool m_bResizePanes;
 	bool m_bAutoResizePanes;
 	bool m_bHideBorders;
+	bool m_bConnectDiffBlocks;
+	int m_connectVirtualTop[2] = { 0, 0 };
 	std::vector<int> m_rowRatios;
 	std::vector<int> m_colRatios;
 
+	void ApplySplitterGapMetrics();
 	BOOL CreateScrollBarCtrl(DWORD dwStyle, UINT nID) override;
 
 protected:

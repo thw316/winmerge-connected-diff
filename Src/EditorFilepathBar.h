@@ -71,7 +71,7 @@ public :
 // Dialog Data
 	enum { IDD = IDD_EDITOR_HEADERBAR };
 	
-	void Resize(int widths[]);
+	void Resize(int widths[], int splitterGap = 7);
 
 	// Implement IFilepathHeaders
 	void SetCaption(int pane, const String& sString) override;

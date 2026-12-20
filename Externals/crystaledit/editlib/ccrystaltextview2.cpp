@@ -281,7 +281,9 @@ MoveDown (bool bSelect)
 
   int			nSubLine = GetSubLineIndex( m_ptCursorPos.y ) + subLinePos.y;
 
-  if( nSubLine < GetSubLineCount() - 1 )
+  const int nSubLineCount = GetSubLineCount();
+  const bool bLineVisible = GetLineVisible (m_ptCursorPos.y);
+  if( nSubLineCount > 0 && nSubLine < nSubLineCount - (bLineVisible ? 1 : 0) )
     /*ORIGINAL
     if (m_ptCursorPos.y < GetLineCount() - 1)
     */
@@ -289,7 +291,7 @@ MoveDown (bool bSelect)
       if (m_nIdealCharPos == -1)
         m_nIdealCharPos = CalculateActualOffset (m_ptCursorPos.y, m_ptCursorPos.x);
       //BEGIN SW
-      if (GetLineVisible (m_ptCursorPos.y))
+      if (bLineVisible)
         {
           do
             {

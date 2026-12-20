@@ -2723,7 +2723,7 @@ OnDraw (CDC * pdc)
             {
               DrawMargin (rcMargin, nCurrentLine, nCurrentLine + 1);
               DrawSingleLine (rcLine, nCurrentLine);
-              if (nCurrentLine+1 < nLineCount && !GetLineVisible (nCurrentLine + 1))
+              if (nCurrentLine+1 < nLineCount && ShouldDrawHiddenLineBoundary (nCurrentLine + 1))
                 m_pCrystalRenderer->DrawBoundaryLine (rcMargin.left, rcLine.right, rcMargin.top + nSubLines * nLineHeight - 1);
               if (m_pTextBuffer->GetTableEditing ())
                 m_pCrystalRenderer->DrawGridLine (rcMargin.left, rcMargin.top + nSubLines * nLineHeight - 1, rcLine.right, rcMargin.top + nSubLines * nLineHeight - 1, 24);
@@ -2764,6 +2764,8 @@ OnDraw (CDC * pdc)
     }
 
   m_pCrystalRenderer->EndDraw();
+
+  OnDrawOverlay (&cacheDC, rcClient);
 
   VERIFY (pdc->BitBlt (rcClient.left, rcClient.top, rcClient.Width (),
           rcClient.Height (), &cacheDC, 0, 0, SRCCOPY));
@@ -3628,7 +3630,7 @@ OnPrint (CDC * pdc, CPrintInfo * pInfo)
         {
           DrawMargin (rcMargin, nCurrentLine, nCurrentLine + 1);
           DrawSingleLine (rcLine, nCurrentLine);
-          if (nCurrentLine+1 < nLineCount && !GetLineVisible (nCurrentLine + 1))
+          if (nCurrentLine+1 < nLineCount && ShouldDrawHiddenLineBoundary (nCurrentLine + 1))
             m_pCrystalRenderer->DrawBoundaryLine (rcMargin.left, rcLine.right, rcMargin.bottom-1);
         }
 
@@ -3663,7 +3665,7 @@ int CCrystalTextView::GetSubLineCount()
 
   // if we do not wrap words, number of sub lines is
   // equal to number of lines
-  if( !m_bWordWrap && !m_bHideLines )
+  if( !HasVariableSubLines() )
     return nLineCount;
 
   // calculate number of sub lines
@@ -3675,7 +3677,7 @@ int CCrystalTextView::GetSubLineCount()
 int CCrystalTextView::GetSubLineIndex( int nLineIndex )
 {
   // if we do not wrap words, subline index of this line is equal to its index
-  if( !m_bWordWrap && !m_bHideLines )
+  if( !HasVariableSubLines() )
     return nLineIndex;
 
   // calculate subline index of the line
@@ -3728,7 +3730,7 @@ void CCrystalTextView::GetLineBySubLine(int nSubLineIndex, int &nLine, int &nSub
   ASSERT( nSubLineIndex < GetSubLineCount() );
 
   // if we do not wrap words, nLine is equal to nSubLineIndex and nSubLine is allways 0
-  if ( !m_bWordWrap && !m_bHideLines )
+  if ( !HasVariableSubLines() )
     {
       nLine = nSubLineIndex;
       nSubLine = 0;
@@ -4062,7 +4064,7 @@ RecalcVertScrollBar (bool bPositionOnly /*= false*/, bool bRedraw /*= true */)
         }
       si.fMask = SIF_DISABLENOSCROLL | SIF_PAGE | SIF_POS | SIF_RANGE;
       si.nMin = 0;
-      si.nMax = GetSubLineCount() - 1;
+      si.nMax = (std::max)(0, GetSubLineCount() - 1);
       si.nPage = nScreenLines;
       si.nPos = m_nTopSubLine;
     }
@@ -6544,6 +6546,11 @@ bool CCrystalTextView::GetLineVisible (int nLineIndex) const
   return !m_bHideLines || !(GetLineFlags (nLineIndex) & LF_INVISIBLE);
 }
 
+bool CCrystalTextView::ShouldDrawHiddenLineBoundary (int nHiddenLineIndex) const
+{
+  return m_bHideLines && (GetLineFlags (nHiddenLineIndex) & LF_INVISIBLE) != 0;
+}
+
 //BEGIN SW
 // incremental search imlementation
 BOOL CCrystalTextView::OnCmdMsg( UINT nID, int nCode, void* pExtra, AFX_CMDHANDLERINFO *pHandlerInfo )
@@ -7018,12 +7025,12 @@ void CCrystalTextView::EnsureVisible (CEPoint ptStart, CEPoint ptEnd)
   if( subLinePos.y < nNewTopSubLine )
     nNewTopSubLine = subLinePos.y;
 
-  if( nNewTopSubLine < 0 )
-    nNewTopSubLine = 0;
   if( nNewTopSubLine >= nSubLineCount )
     nNewTopSubLine = nSubLineCount - 1;
+  if( nNewTopSubLine < 0 )
+    nNewTopSubLine = 0;
 
-  if ( !m_bWordWrap && !m_bHideLines )
+  if ( !HasVariableSubLines() )
     {
       // WINMERGE: This line fixes (cursor) slowdown after merges!
       // I don't know exactly why, but propably we are setting
