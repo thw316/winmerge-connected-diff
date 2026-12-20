@@ -90,6 +90,8 @@ private:
 // Generated message map functions
 private:
 	void UpdateHeaderSizes();
+	void ApplyConnectDiffBlocks(bool bEnable);
+	int m_nLastSplitterGap = -1;
 	CMergeDoc * m_pMergeDoc;
 
 	//{{AFX_MSG(CMergeEditFrame)
@@ -99,6 +101,8 @@ private:
 	afx_msg void OnMDIActivate(BOOL bActivate, CWnd* pActivateWnd, CWnd* pDeactivateWnd);
 	afx_msg void OnViewSplitVertically();
 	afx_msg void OnUpdateViewSplitVertically(CCmdUI* pCmdUI);
+	afx_msg void OnViewConnectDiffBlocks();
+	afx_msg void OnUpdateViewConnectDiffBlocks(CCmdUI* pCmdUI);
 	afx_msg void OnWindowPreserveSplitterPosition();
 	afx_msg void OnUpdateWindowPreserveSplitterPosition(CCmdUI* pCmdUI);
 	afx_msg void OnUpdateViewMergeResultBar(CCmdUI* pCmdUI);

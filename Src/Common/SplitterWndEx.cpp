@@ -11,6 +11,8 @@
 #include "StdAfx.h"
 #include <vector>
 #include "SplitterWndEx.h"
+#include "DiffConnectGutter.h"
+#include "MergeEditView.h"
 #include "cecolor.h"
 #include "DarkModeLib.h"
 
@@ -39,6 +41,7 @@ CSplitterWndEx::CSplitterWndEx()
 	m_bResizePanes = false;
 	m_bAutoResizePanes = false;
 	m_bHideBorders = false;
+	m_bConnectDiffBlocks = false;
 }
 
 CSplitterWndEx::~CSplitterWndEx()
@@ -143,6 +146,59 @@ void CSplitterWndEx::OnVScroll(UINT nSBCode, UINT nPos, CScrollBar *pScrollBar)
 	// only sync if shared vertical bars
 	if((GetScrollStyle()&WS_VSCROLL) == 0)
 		return;
+
+	if (m_bConnectDiffBlocks && m_nCols > 1)
+	{
+		const int curRow = ::GetDlgCtrlID(pScrollBar->m_hWnd) - AFX_IDW_VSCROLL_FIRST;
+		if (curRow >= 0 && curRow < m_nRows)
+		{
+			auto* pFirstView = dynamic_cast<CMergeEditView*>(GetPane(curRow, 0));
+			if (pFirstView != nullptr)
+			{
+				SCROLLINFO si{ sizeof(si) };
+				si.fMask = SIF_PAGE | SIF_POS | SIF_RANGE | SIF_TRACKPOS;
+				pScrollBar->GetScrollInfo(&si);
+
+				int vCur = GetVirtualTopSubLine(curRow);
+				const int vMin = si.nMin;
+				const int vMaxTop = (std::max)(0, si.nMax - static_cast<int>(si.nPage) + 1);
+
+				switch (nSBCode)
+				{
+				case SB_TOP:
+					vCur = vMin;
+					break;
+				case SB_BOTTOM:
+					vCur = vMaxTop;
+					break;
+				case SB_LINEUP:
+					if (vCur > vMin)
+						--vCur;
+					break;
+				case SB_LINEDOWN:
+					if (vCur < vMaxTop)
+						++vCur;
+					break;
+				case SB_PAGEUP:
+					vCur = (std::max)(vMin, vCur - static_cast<int>(si.nPage) + 1);
+					break;
+				case SB_PAGEDOWN:
+					vCur = (std::min)(vMaxTop, vCur + static_cast<int>(si.nPage) - 1);
+					break;
+				case SB_THUMBPOSITION:
+				case SB_THUMBTRACK:
+					vCur = std::clamp(si.nTrackPos, vMin, vMaxTop);
+					break;
+				default:
+					return;
+				}
+
+				pFirstView->SyncGroupToVirtualTop(vCur);
+				InvalidateConnectorBars();
+				return;
+			}
+		}
+	}
 
 	// maintain original synchronization functionality (all panes left from the scrollbar)
 	CSplitterWnd::OnVScroll(nSBCode, nPos, pScrollBar);
@@ -275,11 +331,23 @@ void CSplitterWndEx::EqualizeCols()
 	int sum = 0;
 	int hmin = 0;
 
-	for (i = 0 ; i < m_nCols ; i++)
+	if (m_hWnd != nullptr)
 	{
-		int v;
-		GetColumnInfo(i, v, hmin);
-		sum += v;
+		CRect rcInside;
+		GetInsideRect(rcInside);
+		const int avail = rcInside.Width() - (m_nCols - 1) * m_cxSplitterGap;
+		if (avail > 0)
+			sum = avail;
+	}
+
+	if (sum <= 0)
+	{
+		for (i = 0 ; i < m_nCols ; i++)
+		{
+			int v;
+			GetColumnInfo(i, v, hmin);
+			sum += v;
+		}
 	}
 
 	// Sum is negative if WinMerge started minimized.
@@ -463,7 +531,63 @@ void CSplitterWndEx::OnSettingChange(UINT uFlags, LPCTSTR lpszSection)
 {
 	if (WinMergeDarkMode::IsImmersiveColorSet(lpszSection))
 		DarkMode::setChildCtrlsTheme(GetSafeHwnd());
+	if (m_bConnectDiffBlocks)
+		ApplySplitterGapMetrics();
 	__super::OnSettingChange(uFlags, lpszSection);
+}
+
+void CSplitterWndEx::ApplySplitterGapMetrics()
+{
+	const bool bUseWideConnector = m_bConnectDiffBlocks && (m_nCols > 1);
+	if (bUseWideConnector)
+	{
+		const int gap = DiffConnectGutter::GetConnectorGapWidth(GetSafeHwnd());
+		m_cxSplitter = gap;
+		m_cxSplitterGap = gap;
+		m_cxBorder = 0;
+		m_cyBorder = 0;
+	}
+	else
+	{
+		m_cxSplitter = 7;
+		m_cxSplitterGap = 7;
+		m_cxBorder = m_bHideBorders ? 0 : 2;
+		m_cyBorder = m_bHideBorders ? 0 : 2;
+	}
+}
+
+void CSplitterWndEx::SetConnectDiffBlocks(bool bEnable)
+{
+	m_bConnectDiffBlocks = bEnable;
+	ApplySplitterGapMetrics();
+	if (m_hWnd != nullptr && m_nCols > 0 && m_nRows > 0)
+	{
+		if (m_nCols > 1)
+			EqualizeCols();
+		else
+			CSplitterWnd::RecalcLayout();
+		Invalidate(FALSE);
+	}
+}
+
+void CSplitterWndEx::InvalidateConnectorBars()
+{
+	if (!m_bConnectDiffBlocks || m_hWnd == nullptr || m_nCols < 2)
+		return;
+
+	CRect rcClient;
+	GetClientRect(&rcClient);
+	int x = m_cxBorder;
+	for (int col = 0; col < m_nCols - 1; ++col)
+	{
+		int curW = 0;
+		int minW = 0;
+		GetColumnInfo(col, curW, minW);
+		x += curW + m_cxBorderShare;
+		CRect rcBar(x, rcClient.top, x + m_cxSplitter, rcClient.bottom);
+		InvalidateRect(&rcBar, FALSE);
+		x += m_cxSplitter + m_cxBorderShare;
+	}
 }
 
 void CSplitterWndEx::FlipSplit()
@@ -515,6 +639,8 @@ void CSplitterWndEx::FlipSplit()
 		(bHasVScroll ? WS_VSCROLL : 0) | 
 		(bHasHScroll ? WS_HSCROLL : 0));
 
+	ApplySplitterGapMetrics();
+
 	RecalcLayout();
 
 	EqualizeCols();
@@ -524,7 +650,12 @@ void CSplitterWndEx::FlipSplit()
 
 void CSplitterWndEx::OnDrawSplitter(CDC* pDC, ESplitType nType, const CRect& rectArg)
 {
-	if (nType == splitBorder && pDC != nullptr && !m_bHideBorders)
+	if (nType == splitBar && pDC != nullptr && m_bConnectDiffBlocks && m_nCols > 1)
+	{
+		DiffConnectGutter::DrawConnectorStrip(pDC, *this, rectArg);
+		return;
+	}
+	if (nType == splitBorder && pDC != nullptr && !m_bHideBorders && !(m_bConnectDiffBlocks && m_nCols > 1))
 	{
 		CRect rect = rectArg;
 		COLORREF clrShadow  = GetSysColor(COLOR_BTNSHADOW);

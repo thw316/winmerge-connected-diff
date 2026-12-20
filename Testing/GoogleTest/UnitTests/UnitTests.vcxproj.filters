@@ -333,6 +333,9 @@
     <ClCompile Include="..\BinaryCompare\BinaryCompare_test.cpp">
       <Filter>Tests\CompareEngines</Filter>
     </ClCompile>
+    <ClCompile Include="DiffConnectMap_test.cpp">
+      <Filter>Tests\CompareEngines</Filter>
+    </ClCompile>
     <ClCompile Include="..\ByteCompare\ByteCompare_test.cpp">
       <Filter>Tests\CompareEngines</Filter>
     </ClCompile>

@@ -91,6 +91,8 @@ BOOL CMergeEditSplitterView::Create(LPCTSTR lpszClassName, LPCTSTR lpszWindowNam
 
 	m_wndSplitter.ResizablePanes(true);
 	m_wndSplitter.AutoResizePanes(GetOptionsMgr()->GetBool(OPT_RESIZE_PANES));
+	const bool bConnectDiffBlocks = !m_bDetailView && GetOptionsMgr()->GetBool(OPT_VIEW_CONNECT_DIFF_BLOCKS);
+	m_wndSplitter.SetConnectDiffBlocks(bConnectDiffBlocks);
 
 	// stash left & right pointers into the mergedoc
 	CMergeEditView * pView[3];
@@ -101,6 +103,7 @@ BOOL CMergeEditSplitterView::Create(LPCTSTR lpszClassName, LPCTSTR lpszWindowNam
 		pView[nBuffer]->m_nThisPane = nBuffer;
 		pView[nBuffer]->m_nThisGroup = pDoc->m_nGroups;
 		pView[nBuffer]->m_bDetailView = m_bDetailView;
+		pView[nBuffer]->SetConnectDiffBlocks(bConnectDiffBlocks, false);
 	}
 	pDoc->AddMergeViews(this, pView);
 	if (!m_bDetailView && pDoc->m_nGroups > 1)

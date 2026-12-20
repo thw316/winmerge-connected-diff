@@ -94,6 +94,8 @@ private:
 	COLORSETTINGS m_cachedColors; /**< Cached color settings */
 
 	bool m_bCurrentLineIsDiff; /**< `true` if cursor is in diff line */
+	bool m_bConnectDiffBlocks;
+	bool m_bInMasterScrollbarUpdate;
 	int m_nClickedColumn;
 
 	std::shared_ptr<LangServices::ISyntaxParser> m_pTreeSitterParser;
@@ -152,6 +154,20 @@ public:
 	using CCrystalTextView::GetSubLineCount;
 	using CCrystalTextView::GetSubLineIndex;
 	using CCrystalTextView::GetLineBySubLine;
+	using CCrystalTextView::GetLineHeight;
+	using CCrystalTextView::GetTopMarginHeight;
+	using CCrystalTextView::GetLineFlags;
+	const COLORSETTINGS& GetCachedColors() const { return m_cachedColors; }
+	void SetConnectDiffBlocks(bool bEnable, bool bRefreshView = true);
+	bool IsConnectDiffBlocksActive() const;
+	CMergeEditView* GetMasterScrollView() const;
+	void SyncGroupToVirtualTop(int vTop);
+	void ScrollGroupToApparentLine(int apparentLine, int linesAbove);
+	void InvalidateParentConnectorGutter();
+	virtual bool GetLineVisible(int nLineIndex) const override;
+	virtual bool HasCollapsedLines() const override;
+	virtual void OnDrawOverlay(CDC* pCacheDC, const CRect& rcClient) override;
+	virtual void RecalcVertScrollBar(bool bPositionOnly = false, bool bRedraw = true) override;
 	virtual int GetEmptySubLines( int nLineIndex ) override;
 	virtual void InvalidateSubLineIndexCache( int nLineIndex ) override;
 	void RepaintLocationPane();

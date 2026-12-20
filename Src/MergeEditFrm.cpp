@@ -53,6 +53,8 @@ BEGIN_MESSAGE_MAP(CMergeEditFrame, CMergeFrameCommon)
 	ON_COMMAND_EX(ID_VIEW_MERGE_RESULT_BAR, OnBarCheck)
 	ON_COMMAND(ID_VIEW_SPLITVERTICALLY, OnViewSplitVertically)
 	ON_UPDATE_COMMAND_UI(ID_VIEW_SPLITVERTICALLY, OnUpdateViewSplitVertically)
+	ON_COMMAND(ID_VIEW_CONNECT_DIFF_BLOCKS, OnViewConnectDiffBlocks)
+	ON_UPDATE_COMMAND_UI(ID_VIEW_CONNECT_DIFF_BLOCKS, OnUpdateViewConnectDiffBlocks)
 	// Display filter bar
 	ON_COMMAND(ID_VIEW_DISPLAY_FILTER_BAR_MENU, OnViewDisplayFilterBar)
 	ON_UPDATE_COMMAND_UI(ID_VIEW_DISPLAY_FILTER_BAR_MENU, OnUpdateDisplayViewFilterBar)
@@ -427,12 +429,14 @@ void CMergeEditFrame::UpdateHeaderSizes()
 			w[pane] = (w2 - 4 * pDoc->m_nBuffers) / pDoc->m_nBuffers;
 	}
 
-	if (!std::equal(m_nLastSplitPos, m_nLastSplitPos + pDoc->m_nBuffers, w))
+	const int colGap = (wndSplitter.GetColumnCount() > 1) ? wndSplitter.GetEffectiveColGap() : 7;
+	if (!std::equal(m_nLastSplitPos, m_nLastSplitPos + pDoc->m_nBuffers, w) || m_nLastSplitterGap != colGap)
 	{
 		std::copy_n(w, pDoc->m_nBuffers, m_nLastSplitPos);
+		m_nLastSplitterGap = colGap;
 
 		// resize controls in header dialog bar
-		m_wndFilePathBar.Resize(w);
+		m_wndFilePathBar.Resize(w, colGap);
 
 		m_wndStatusBar.Resize(w);
 	}
@@ -590,6 +594,7 @@ void CMergeEditFrame::OnViewSplitVertically()
 	for (int iRow = 0; iRow < m_wndSplitter.GetRowCount(); ++iRow)
 		GetMergeEditSplitterWnd(iRow).FlipSplit();
 	m_pwndDetailMergeEditSplitterView->m_wndSplitter.FlipSplit();
+	ApplyConnectDiffBlocks(GetOptionsMgr()->GetBool(OPT_VIEW_CONNECT_DIFF_BLOCKS));
 }
 
 /**
@@ -600,6 +605,60 @@ void CMergeEditFrame::OnUpdateViewSplitVertically(CCmdUI* pCmdUI)
 	auto& wndSplitter = GetMergeEditSplitterWnd(0);
 	pCmdUI->Enable(TRUE);
 	pCmdUI->SetCheck((wndSplitter.GetColumnCount() != 1));
+}
+
+void CMergeEditFrame::ApplyConnectDiffBlocks(bool bEnable)
+{
+	if (m_pMergeDoc == nullptr)
+		return;
+
+	CMergeEditView* pActiveView = m_pMergeDoc->GetActiveMergeView();
+	int savedRealLine = 0;
+	if (pActiveView != nullptr && pActiveView->IsInitialized())
+		savedRealLine = pActiveView->ComputeRealLine(pActiveView->GetTopLine());
+
+	for (int iRow = 0; iRow < m_wndSplitter.GetRowCount(); ++iRow)
+	{
+		auto& splitter = GetMergeEditSplitterWnd(iRow);
+		splitter.SetConnectDiffBlocks(bEnable);
+	}
+
+	m_pMergeDoc->ForEachView([bEnable](auto& pView) {
+		if (!pView->m_bDetailView)
+			pView->SetConnectDiffBlocks(bEnable, true);
+	});
+
+	if (pActiveView != nullptr && !pActiveView->m_bDetailView && pActiveView->IsInitialized())
+	{
+		const int apparentLine = pActiveView->ComputeApparentLine(savedRealLine);
+		if (pActiveView->IsConnectDiffBlocksActive())
+		{
+			pActiveView->ScrollGroupToApparentLine(apparentLine, 0);
+		}
+		else
+		{
+			const int newTopSub = pActiveView->GetSubLineIndex(apparentLine);
+			pActiveView->ScrollToSubLine(newTopSub, true, true);
+			pActiveView->UpdateSiblingScrollPos(false);
+		}
+	}
+
+	UpdateHeaderSizes();
+	m_pMergeDoc->UpdateAllViews(nullptr);
+}
+
+void CMergeEditFrame::OnViewConnectDiffBlocks()
+{
+	const bool bNewState = !GetOptionsMgr()->GetBool(OPT_VIEW_CONNECT_DIFF_BLOCKS);
+	GetOptionsMgr()->SaveOption(OPT_VIEW_CONNECT_DIFF_BLOCKS, bNewState);
+	ApplyConnectDiffBlocks(bNewState);
+}
+
+void CMergeEditFrame::OnUpdateViewConnectDiffBlocks(CCmdUI* pCmdUI)
+{
+	auto& wndSplitter = GetMergeEditSplitterWnd(0);
+	pCmdUI->Enable(wndSplitter.GetColumnCount() > 1);
+	pCmdUI->SetCheck(GetOptionsMgr()->GetBool(OPT_VIEW_CONNECT_DIFF_BLOCKS));
 }
 
 /**

@@ -84,6 +84,7 @@ void Init(COptionsMgr *pOptions)
 	pOptions->InitOption(OPT_VIEW_TOPMARGIN, false);
 	pOptions->InitOption(OPT_VIEW_TOPMARGIN_TABLE, true);
 	pOptions->InitOption(OPT_VIEW_ZOOM, 1000, 100, 8000);
+	pOptions->InitOption(OPT_VIEW_CONNECT_DIFF_BLOCKS, false);
 	pOptions->InitOption(OPT_LINE_NUMBER_USED_AS_HEADERS, -1);
 	pOptions->InitOption(OPT_DIFF_CONTEXT, (int)-1);
 	pOptions->InitOption(OPT_INVERT_DIFF_CONTEXT, false);

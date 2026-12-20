@@ -840,6 +840,7 @@ BEGIN
         MENUITEM "View &Margins",               ID_VIEW_SELMARGIN
         MENUITEM "View To&p Margins",           ID_VIEW_TOPMARGIN
         MENUITEM "W&rap Lines",                 ID_VIEW_WORDWRAP
+        MENUITEM "Connect Diff Bloc&ks",        ID_VIEW_CONNECT_DIFF_BLOCKS
         MENUITEM SEPARATOR
         POPUP "Sw&ap Panes"
         BEGIN
@@ -5999,6 +6000,7 @@ BEGIN
     IDS_LOG_COPY_LINES          "Copy lines: pane %d to %d (vline %d-%d)"
     IDS_LOG_COPY_INLINE_DIFFS   "Copy inline diffs: pane %d to %d (hunk %d, wdiff %d-%d)"
     IDS_LOG_COPY_CHARS          "Copy chars: pane %d to %d (hunk %d, vline %d,%d-%d,%d)"
+    ID_VIEW_CONNECT_DIFF_BLOCKS "Connect difference blocks with curves without empty diff padding lines\nConnect Diff Blocks"
 END
 
 #endif    // English (United States) resources
