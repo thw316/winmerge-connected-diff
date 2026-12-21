@@ -20,6 +20,7 @@ IMPLEMENT_DYNAMIC(CDiffViewBar, TViewBarBase);
 
 CDiffViewBar::CDiffViewBar()
 : m_hwndFrame(nullptr)
+, m_nForcedHorzHeight(0)
 {
 }
 
@@ -117,4 +118,37 @@ void CDiffViewBar::UpdateResources()
 {
 	String sCaption = _("Diff Pane");
 	SetWindowText(sCaption.c_str());
+}
+
+void CDiffViewBar::SetForcedHorzHeight(int height)
+{
+	m_nForcedHorzHeight = (height > 0) ? height : 0;
+}
+
+int CDiffViewBar::GetHorzNonClientHeight()
+{
+	const DWORD savedStyle = m_dwSCBStyle;
+	CRect rc(0, 0, 1000, 1000);
+	const UINT dockId = (m_nDockBarID != 0) ? m_nDockBarID : AFX_IDW_DOCKBAR_BOTTOM;
+	NcCalcClient(&rc, dockId);
+	m_dwSCBStyle = savedStyle;
+	return 1000 - rc.Height();
+}
+
+CSize CDiffViewBar::CalcFixedLayout(BOOL bStretch, BOOL bHorz)
+{
+	CSize sz = TViewBarBase::CalcFixedLayout(bStretch, bHorz);
+	if (bHorz && m_nForcedHorzHeight > 0)
+		sz.cy = m_nForcedHorzHeight;
+	return sz;
+}
+
+void CDiffViewBar::StartTracking(UINT nHitTest, CPoint point)
+{
+	if (m_nForcedHorzHeight > 0 && IsHorzDocked() &&
+		(nHitTest == HTTOP || nHitTest == HTBOTTOM))
+	{
+		return;
+	}
+	TViewBarBase::StartTracking(nHitTest, point);
 }

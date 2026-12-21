@@ -26,13 +26,18 @@ public:
 
 	void SetFrameHwnd(HWND hwndFrame);
 	void UpdateResources();
+	void SetForcedHorzHeight(int height);
+	int GetHorzNonClientHeight();
 
 // Overrides
 	// ClassWizard generated virtual function overrides
 	//{{AFX_VIRTUAL(CDiffViewBar)
 public:
+	virtual CSize CalcFixedLayout(BOOL bStretch, BOOL bHorz) override;
 	//}}AFX_VIRTUAL
 
+protected:
+	virtual void StartTracking(UINT nHitTest, CPoint point) override;
 
 	//{{AFX_MSG(CDiffViewBar)
 	afx_msg int OnCreate(LPCREATESTRUCT lpCreateStruct);
@@ -43,5 +48,6 @@ public:
 
 private:
 	HWND m_hwndFrame; //*< Frame window handle */
+	int m_nForcedHorzHeight; //*< Forced horizontal docked height (<=0 means freely resizable) */
 
 };

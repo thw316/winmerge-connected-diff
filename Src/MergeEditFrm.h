@@ -48,6 +48,7 @@ public:
 	void HideFilterBar();
 	CLineFilterBar* GetFilterBar() { return m_pFilterBar.get(); }
 	void ShowMergeResultPane(bool bVisible = true);
+	void UpdateDiffPaneLayout();
 
 // Attributes
 protected:

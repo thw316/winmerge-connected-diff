@@ -147,6 +147,8 @@ public:
 	void GotoLine(UINT nLine, bool bRealLine, int pane, bool bMoveAnchor = true, int nChar = -1);
 	int GetTopLine() const { return m_nTopLine; }
 	using CCrystalTextView::GetScreenLines;
+	using CCrystalTextView::GetLineHeight;
+	using CCrystalTextView::GetTopMarginHeight;
 	int GetTopSubLine() const { return m_nTopSubLine; }
 	using CCrystalTextView::GetSubLines;
 	using CCrystalTextView::GetSubLineCount;
@@ -167,6 +169,7 @@ public:
 	int GetActiveGroup() const;
 
 	virtual void OnDisplayDiff(int nDiff=0);
+	void OnDisplayLine(int nLine);
 
 	bool IsInitialized() const;
 	bool IsCursorInDiff() const;
