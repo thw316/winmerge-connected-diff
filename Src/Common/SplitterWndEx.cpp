@@ -570,6 +570,13 @@ void CSplitterWndEx::SetConnectDiffBlocks(bool bEnable)
 	}
 }
 
+int CSplitterWndEx::GetVerticalOverheadForRows(int nRows) const
+{
+	const int rows = (std::max)(1, nRows);
+	const int hscroll = ((GetScrollStyle() & WS_HSCROLL) != 0) ? ::GetSystemMetrics(SM_CYHSCROLL) : 0;
+	return (rows - 1) * m_cySplitterGap + 2 * m_cyBorder + hscroll;
+}
+
 void CSplitterWndEx::InvalidateConnectorBars()
 {
 	if (!m_bConnectDiffBlocks || m_hWnd == nullptr || m_nCols < 2)

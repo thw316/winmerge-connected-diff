@@ -139,5 +139,12 @@ void CMergeEditSplitterView::OnSize(UINT nType, int cx, int cy)
 {
 	CView::OnSize(nType, cx, cy);
 	if (m_wndSplitter.m_hWnd)
+	{
 		m_wndSplitter.MoveWindow(0, 0, cx, cy);
+		if (m_bDetailView && GetOptionsMgr()->GetBool(OPT_DIFF_PANE_SINGLE_LINE) &&
+			m_wndSplitter.GetRowCount() > 1)
+		{
+			m_wndSplitter.EqualizeRows();
+		}
+	}
 }

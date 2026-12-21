@@ -185,6 +185,7 @@ public:
 	int GetActiveGroup() const;
 
 	virtual void OnDisplayDiff(int nDiff=0);
+	void OnDisplayLine(int nLine);
 
 	bool IsInitialized() const;
 	bool IsCursorInDiff() const;

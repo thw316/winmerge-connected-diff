@@ -278,6 +278,7 @@ int CMergeEditFrame::OnCreate(LPCREATESTRUCT lpCreateStruct)
 	// for the dimensions of the diff and location pane, use the CSizingControlBar loader
 	m_wndLocationBar.LoadState(_T("Settings"));
 	m_wndDetailBar.LoadState(_T("Settings"));
+	UpdateDiffPaneLayout();
 	if (m_wndResultBar.m_hWnd != nullptr)
 	{
 		m_wndResultBar.LoadState(_T("Settings"));
@@ -297,6 +298,7 @@ BOOL CMergeEditFrame::OnBarCheck(UINT nID)
 	// Fix for osdn.net #42862
 	if (nID == ID_VIEW_DETAIL_BAR && m_wndDetailBar.IsWindowVisible())
 	{
+		UpdateDiffPaneLayout();
 		int nDiff = m_pMergeDoc->GetCurrentDiff();
 		m_pMergeDoc->ForEachView ([nDiff](auto& pView) { if (pView->m_bDetailView) pView->OnDisplayDiff(nDiff); });
 	}
@@ -595,6 +597,7 @@ void CMergeEditFrame::OnViewSplitVertically()
 		GetMergeEditSplitterWnd(iRow).FlipSplit();
 	m_pwndDetailMergeEditSplitterView->m_wndSplitter.FlipSplit();
 	ApplyConnectDiffBlocks(GetOptionsMgr()->GetBool(OPT_VIEW_CONNECT_DIFF_BLOCKS));
+	UpdateDiffPaneLayout();
 }
 
 /**
@@ -644,7 +647,104 @@ void CMergeEditFrame::ApplyConnectDiffBlocks(bool bEnable)
 	}
 
 	UpdateHeaderSizes();
+	UpdateDiffPaneLayout();
 	m_pMergeDoc->UpdateAllViews(nullptr);
+}
+
+void CMergeEditFrame::UpdateDiffPaneLayout()
+{
+	if (m_pwndDetailMergeEditSplitterView == nullptr ||
+		m_wndDetailBar.GetSafeHwnd() == nullptr ||
+		m_pwndDetailMergeEditSplitterView->m_wndSplitter.GetSafeHwnd() == nullptr)
+	{
+		return;
+	}
+
+	const bool bSingleLine = GetOptionsMgr()->GetBool(OPT_DIFF_PANE_SINGLE_LINE);
+	auto& detailSplitter = m_pwndDetailMergeEditSplitterView->m_wndSplitter;
+	const DWORD desiredScrollStyle = bSingleLine ? WS_HSCROLL : (WS_HSCROLL | WS_VSCROLL);
+	if (detailSplitter.GetScrollStyle() != desiredScrollStyle)
+		detailSplitter.SetScrollStyle(desiredScrollStyle);
+
+	if (bSingleLine)
+	{
+		int lineH = 16;
+		int topMarginH = 0;
+		if (m_pMergeDoc != nullptr)
+		{
+			CMergeEditView* pDetailSample = nullptr;
+			m_pMergeDoc->ForEachView([&pDetailSample](auto& pView) {
+				if (pDetailSample == nullptr && pView->m_bDetailView)
+					pDetailSample = pView;
+			});
+			if (pDetailSample != nullptr && pDetailSample->GetSafeHwnd() != nullptr)
+			{
+				const int h = pDetailSample->GetLineHeight();
+				if (h > 0)
+					lineH = h;
+				topMarginH = pDetailSample->GetTopMarginHeight();
+			}
+		}
+
+		const int nRows = (std::max)(1, detailSplitter.GetRowCount());
+		const int paneH = (std::max)(12, lineH + topMarginH);
+		for (int row = 0; row < nRows; ++row)
+			detailSplitter.SetRowInfo(row, paneH, 1);
+
+		const int splitterClientH = nRows * paneH + detailSplitter.GetVerticalOverheadForRows(nRows);
+		const int barNcH = m_wndDetailBar.GetHorzNonClientHeight();
+		m_wndDetailBar.SetForcedHorzHeight(barNcH + splitterClientH);
+	}
+	else
+	{
+		m_wndDetailBar.SetForcedHorzHeight(0);
+	}
+
+	RecalcLayout(TRUE);
+	detailSplitter.RecalcLayout();
+
+	if (m_pMergeDoc != nullptr)
+	{
+		const bool bFollowCursor = GetOptionsMgr()->GetBool(OPT_DIFF_PANE_FOLLOW_CURSOR);
+		CMergeEditView* pActiveView = m_pMergeDoc->GetActiveMergeView();
+		if (bFollowCursor && pActiveView != nullptr && !pActiveView->m_bDetailView && pActiveView->IsInitialized())
+		{
+			const int cursorLine = pActiveView->GetCursorPos().y;
+			if (bSingleLine)
+			{
+				m_pMergeDoc->ForEachView([cursorLine](auto& pView) {
+					if (pView->m_bDetailView)
+						pView->OnDisplayLine(cursorLine);
+				});
+			}
+			else
+			{
+				const int nDiff = pActiveView->LineToDiff(cursorLine);
+				if (nDiff != -1 && m_pMergeDoc->m_diffList.IsDiffSignificant(nDiff))
+				{
+					m_pMergeDoc->ForEachView([nDiff](auto& pView) {
+						if (pView->m_bDetailView)
+							pView->OnDisplayDiff(nDiff);
+					});
+				}
+				else
+				{
+					m_pMergeDoc->ForEachView([cursorLine](auto& pView) {
+						if (pView->m_bDetailView)
+							pView->OnDisplayLine(cursorLine);
+					});
+				}
+			}
+		}
+		else
+		{
+			const int nDiff = m_pMergeDoc->GetCurrentDiff();
+			m_pMergeDoc->ForEachView([nDiff](auto& pView) {
+				if (pView->m_bDetailView)
+					pView->OnDisplayDiff(nDiff);
+			});
+		}
+	}
 }
 
 void CMergeEditFrame::OnViewConnectDiffBlocks()

@@ -2772,6 +2772,9 @@ bool CMergeDoc::OpenDocs(int nFiles, const FileLocation ifileloc[],
 			
 		}
 
+		if (auto* pFrame = GetParentFrame())
+			pFrame->UpdateDiffPaneLayout();
+
 		MergeLogger::LogComparisonCompleted(*this);
 
 		// Inform user that files are identical
@@ -2904,6 +2907,8 @@ void CMergeDoc::RefreshOptions()
 	});
 	if (m_pMergeResultView != nullptr)
 		m_pMergeResultView->RefreshOptions();
+	if (auto* pFrame = GetParentFrame())
+		pFrame->UpdateDiffPaneLayout();
 	UpdateAllViews(nullptr);
 
 	if (m_bResultBuilt && !(*m_mergeSessionDiffOptions == options))

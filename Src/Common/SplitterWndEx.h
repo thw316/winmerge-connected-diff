@@ -53,6 +53,7 @@ public:
 	virtual CWnd* GetActivePane(int* pRow = NULL, int* pCol = NULL) override;
 
 	CScrollBar* GetScrollBarCtrl(CWnd* pWnd, int nBar) const;
+	int GetVerticalOverheadForRows(int nRows) const;
 
 private:
 	bool m_bBarLocked;

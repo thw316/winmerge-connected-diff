@@ -2759,6 +2759,9 @@ BEGIN
     LTEXT           "W&ord break characters:",IDC_STATIC,24,112,286,10
     EDITTEXT        IDC_BREAK_CHARS,24,124,286,14,ES_AUTOHSCROLL
     CONTROL         "&Use Merge Result Pane for 2/3-way merge",IDC_MERGE_RESULT_PANE_ENABLED,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,7,144,309,10
+    GROUPBOX        "Diff Pane",IDC_STATIC,7,160,311,42,WS_GROUP
+    CONTROL         "&Force single-line height (1 line per pane)",IDC_DIFF_PANE_SINGLE_LINE,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,14,172,296,10
+    CONTROL         "Follow c&ursor line automatically",IDC_DIFF_PANE_FOLLOW_CURSOR,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,14,186,296,10
     PUSHBUTTON      "Defaults",IDC_COMPARE_DEFAULTS,230,280,88,14
 END
 
@@ -4335,6 +4338,9 @@ END
 IDD_PROPPAGE_EDITOR_COMPAREMERGE AFX_DIALOG_LAYOUT
 BEGIN
     0,
+    0, 0, 100, 0,
+    0, 0, 100, 0,
+    0, 0, 100, 0,
     0, 0, 100, 0,
     0, 0, 100, 0,
     0, 0, 100, 0,
