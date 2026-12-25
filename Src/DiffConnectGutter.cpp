@@ -218,6 +218,12 @@ void DrawRowPairConnectors(
 	const Gdiplus::GraphicsState savedState = graphics.Save();
 	graphics.SetClip(Gdiplus::Rect(0, clipTop, stripRect.Width(), clipBottom - clipTop));
 
+	const int dpiY = GetWindowDpiY(splitter.GetSafeHwnd());
+	const int borderPx = (std::max)(1, ::MulDiv(1, dpiY, 96));
+	const int seamPx = (std::max)(2, ::MulDiv(2, dpiY, 96));
+	const int leftLineOffset = (leftLineH >= 4 * borderPx) ? borderPx : 0;
+	const int rightLineOffset = (rightLineH >= 4 * borderPx) ? borderPx : 0;
+
 	const float normalWidth = (std::max)(1.0f, (1.35f * static_cast<float>(dpiX)) / 96.0f);
 	const float activeWidth = (std::max)(1.5f, (2.0f * static_cast<float>(dpiX)) / 96.0f);
 
@@ -229,27 +235,31 @@ void DrawRowPairConnectors(
 	const int currentDiff = pDoc->GetCurrentDiff();
 	const float stripW = static_cast<float>(stripRect.Width());
 
-	auto computeMidAndBounds = [](
+	auto computeMidAndBounds = [borderPx, seamPx](
 		const DiffConnectMap::BlockSubLineSpan& span,
 		int originY,
 		int topMargin,
 		int topSub,
 		int lineH,
+		int lineOffset,
 		int& outTopY,
 		int& outBottomY,
 		float& outMidY)
 	{
-		outTopY = originY + topMargin + (span.topSubLine - topSub) * lineH;
-		outBottomY = originY + topMargin + (span.bottomSubLine - topSub) * lineH;
+		const int minY = originY + topMargin;
+		const int rawTopY = minY + (span.topSubLine - topSub) * lineH;
+		const int rawBottomY = minY + (span.bottomSubLine - topSub) * lineH;
 		if (span.isZeroRealLines)
 		{
-			const int seamY = (std::max)(originY + topMargin, outTopY);
-			outTopY = seamY;
-			outBottomY = seamY;
-			outMidY = static_cast<float>(seamY);
+			const int seamTop = (rawTopY > minY) ? (rawTopY + lineOffset) : minY;
+			outTopY = seamTop;
+			outBottomY = seamTop + seamPx;
+			outMidY = static_cast<float>(seamTop) + static_cast<float>(seamPx) * 0.5f;
 		}
 		else
 		{
+			outTopY = rawTopY + lineOffset;
+			outBottomY = rawBottomY + lineOffset + borderPx;
 			outMidY = (static_cast<float>(outTopY) + static_cast<float>(outBottomY)) * 0.5f;
 		}
 	};
@@ -282,8 +292,8 @@ void DrawRowPairConnectors(
 
 		int topYL = 0, bottomYL = 0, topYR = 0, bottomYR = 0;
 		float midYL = 0.0f, midYR = 0.0f;
-		computeMidAndBounds(spanL, leftOriginY, leftTopMargin, leftTopSub, leftLineH, topYL, bottomYL, midYL);
-		computeMidAndBounds(spanR, rightOriginY, rightTopMargin, rightTopSub, rightLineH, topYR, bottomYR, midYR);
+		computeMidAndBounds(spanL, leftOriginY, leftTopMargin, leftTopSub, leftLineH, leftLineOffset, topYL, bottomYL, midYL);
+		computeMidAndBounds(spanR, rightOriginY, rightTopMargin, rightTopSub, rightLineH, rightLineOffset, topYR, bottomYR, midYR);
 
 		if ((std::max)(bottomYL, bottomYR) < clipTop - leftLineH)
 			return;
@@ -585,6 +595,9 @@ void DrawPaneDiffBorders(CDC* pCacheDC, CMergeEditView& view, const CRect& rcCli
 	const int borderPx = (std::max)(1, ::MulDiv(1, dpiY, 96));
 	const int focusPx = (std::max)(borderPx, ::MulDiv(2, dpiY, 96));
 	const int seamPx = (std::max)(2, ::MulDiv(2, dpiY, 96));
+	// Shift horizontal diff borders into the top leading band of each line so
+	// underscores ('_') and descenders on the bottom row of a line stay unobstructed.
+	const int lineOffset = (lineH >= 4 * borderPx) ? borderPx : 0;
 	const int gutterBarPx = (std::max)(2, ::MulDiv(3, dpiX, 96));
 	const int symColW = GetSemanticSymbolColumnWidth(view.GetSafeHwnd());
 	const int barX = (marginW >= gutterBarPx) ? (marginW - gutterBarPx) : 0;
@@ -642,7 +655,7 @@ void DrawPaneDiffBorders(CDC* pCacheDC, CMergeEditView& view, const CRect& rcCli
 
 		const int yTop = topMargin + (span.topSubLine - topSub) * lineH;
 		const int yBottom = topMargin + (span.bottomSubLine - topSub) * lineH;
-		if (yBottom < topMargin - seamPx || yTop > paneH + seamPx)
+		if (yBottom + lineOffset + borderPx < topMargin - seamPx || yTop > paneH + seamPx)
 			return;
 
 		const COLORREF accentClr = GetSemanticAccentColor(kind, isDark);
@@ -651,16 +664,18 @@ void DrawPaneDiffBorders(CDC* pCacheDC, CMergeEditView& view, const CRect& rcCli
 
 		if (span.isZeroRealLines)
 		{
-			const int seamH = isSelected ? (seamPx + borderPx) : seamPx;
-			const int seamTop = (std::max)(topMargin, yTop - seamH / 2);
+			const int seamH = isSelected ? focusPx : seamPx;
+			const int seamTop = (yTop > topMargin) ? (yTop + lineOffset) : topMargin;
 			const COLORREF seamClr = isSelected ? focusClr : accentClr;
 			pCacheDC->FillSolidRect(barX, seamTop, (std::max)(0, paneW - barX), seamH, seamClr);
 		}
 		else
 		{
-			const int blockH = yBottom - yTop;
+			const int frameTop = yTop + lineOffset;
+			const int frameBottomLineY = yBottom + lineOffset;
+			const int frameH = (std::max)(borderPx, (frameBottomLineY + borderPx) - frameTop);
 			// WCAG 2.1 SC 1.4.1 semantic vertical gutter bar beside the code text.
-			pCacheDC->FillSolidRect(barX, yTop, gutterBarPx, blockH, accentClr);
+			pCacheDC->FillSolidRect(barX, frameTop, gutterBarPx, frameH, accentClr);
 
 			// WCAG 2.1 SC 1.4.1 non-color +/-/~ symbol in the dedicated margin column.
 			if (drawSymbols && symbolFont.GetSafeHandle() != nullptr)
@@ -685,18 +700,20 @@ void DrawPaneDiffBorders(CDC* pCacheDC, CMergeEditView& view, const CRect& rcCli
 			if (isSelected)
 			{
 				// Active Diff Hunk Focus Ring (#38BDF8 Dark / #0284C7 Light).
+				// Horizontal rules use borderPx at y + lineOffset so underscores on both the
+				// preceding line and the last line of the block remain completely clear.
 				const int ringLeft = textStartX;
 				const int ringW = (std::max)(0, paneW - ringLeft);
-				pCacheDC->FillSolidRect(ringLeft, yTop, ringW, focusPx, focusClr);
-				pCacheDC->FillSolidRect(ringLeft, (std::max)(yTop, yBottom - focusPx), ringW, focusPx, focusClr);
-				pCacheDC->FillSolidRect(ringLeft, yTop, borderPx, blockH, focusClr);
-				pCacheDC->FillSolidRect((std::max)(ringLeft, paneW - focusPx), yTop, focusPx, blockH, focusClr);
+				pCacheDC->FillSolidRect(ringLeft, frameTop, ringW, borderPx, focusClr);
+				pCacheDC->FillSolidRect(ringLeft, frameBottomLineY, ringW, borderPx, focusClr);
+				pCacheDC->FillSolidRect(ringLeft, frameTop, borderPx, frameH, focusClr);
+				pCacheDC->FillSolidRect((std::max)(ringLeft, paneW - focusPx), frameTop, focusPx, frameH, focusClr);
 			}
 			else
 			{
 				const int frameW = (std::max)(0, paneW - barX);
-				pCacheDC->FillSolidRect(barX, yTop, frameW, borderPx, subtleBorderClr);
-				pCacheDC->FillSolidRect(barX, (std::max)(yTop, yBottom - borderPx), frameW, borderPx, subtleBorderClr);
+				pCacheDC->FillSolidRect(barX, frameTop, frameW, borderPx, subtleBorderClr);
+				pCacheDC->FillSolidRect(barX, frameBottomLineY, frameW, borderPx, subtleBorderClr);
 			}
 		}
 	};
