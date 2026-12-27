@@ -166,6 +166,7 @@ public:
 	void InvalidateParentConnectorGutter();
 	virtual bool GetLineVisible(int nLineIndex) const override;
 	virtual bool HasCollapsedLines() const override;
+	virtual bool HasDrawOverlay() const override;
 	virtual void OnDrawOverlay(CDC* pCacheDC, const CRect& rcClient) override;
 	virtual void RecalcVertScrollBar(bool bPositionOnly = false, bool bRedraw = true) override;
 	virtual int GetEmptySubLines( int nLineIndex ) override;

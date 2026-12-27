@@ -489,6 +489,7 @@ protected:
     virtual void GetTopMarginText (const CRect& rect, CString& columnnames, std::vector<int>& nWidths);
     virtual void DrawTopMargin (const CRect & rect);
     virtual void DrawMargin (const CRect & rect, int nLineIndex, int nLineNumber);
+    virtual bool HasDrawOverlay () const { return false; }
     virtual void OnDrawOverlay (CDC * /*pCacheDC*/, const CRect & /*rcClient*/) {}
 
     inline int GetCharCellCountFromChar(const tchar_t *pch)

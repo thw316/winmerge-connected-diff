@@ -4119,6 +4119,11 @@ bool CMergeEditView::GetLineVisible(int nLineIndex) const
 	return true;
 }
 
+bool CMergeEditView::HasDrawOverlay() const
+{
+	return IsConnectDiffBlocksActive();
+}
+
 void CMergeEditView::OnDrawOverlay(CDC* pCacheDC, const CRect& rcClient)
 {
 	if (IsConnectDiffBlocksActive())
