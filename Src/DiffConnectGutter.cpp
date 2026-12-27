@@ -153,6 +153,12 @@ void DrawRowPairConnectors(
 	const Gdiplus::GraphicsState savedState = graphics.Save();
 	graphics.SetClip(Gdiplus::Rect(0, clipTop, stripRect.Width(), clipBottom - clipTop));
 
+	const int dpiY = GetWindowDpiY(splitter.GetSafeHwnd());
+	const int borderPx = (std::max)(1, ::MulDiv(1, dpiY, 96));
+	const int seamPx = (std::max)(2, ::MulDiv(2, dpiY, 96));
+	const int leftLineOffset = (leftLineH >= 4 * borderPx) ? borderPx : 0;
+	const int rightLineOffset = (rightLineH >= 4 * borderPx) ? borderPx : 0;
+
 	const float normalWidth = (std::max)(1.0f, (1.25f * static_cast<float>(dpiX)) / 96.0f);
 	const float activeWidth = (std::max)(1.5f, (1.85f * static_cast<float>(dpiX)) / 96.0f);
 
@@ -171,27 +177,31 @@ void DrawRowPairConnectors(
 	const int currentDiff = pDoc->GetCurrentDiff();
 	const float stripW = static_cast<float>(stripRect.Width());
 
-	auto computeMidAndBounds = [](
+	auto computeMidAndBounds = [borderPx, seamPx](
 		const DiffConnectMap::BlockSubLineSpan& span,
 		int originY,
 		int topMargin,
 		int topSub,
 		int lineH,
+		int lineOffset,
 		int& outTopY,
 		int& outBottomY,
 		float& outMidY)
 	{
-		outTopY = originY + topMargin + (span.topSubLine - topSub) * lineH;
-		outBottomY = originY + topMargin + (span.bottomSubLine - topSub) * lineH;
+		const int minY = originY + topMargin;
+		const int rawTopY = minY + (span.topSubLine - topSub) * lineH;
+		const int rawBottomY = minY + (span.bottomSubLine - topSub) * lineH;
 		if (span.isZeroRealLines)
 		{
-			const int seamY = (std::max)(originY + topMargin, outTopY);
-			outTopY = seamY;
-			outBottomY = seamY;
-			outMidY = static_cast<float>(seamY);
+			const int seamTop = (rawTopY > minY) ? (rawTopY + lineOffset) : minY;
+			outTopY = seamTop;
+			outBottomY = seamTop + seamPx;
+			outMidY = static_cast<float>(seamTop) + static_cast<float>(seamPx) * 0.5f;
 		}
 		else
 		{
+			outTopY = rawTopY + lineOffset;
+			outBottomY = rawBottomY + lineOffset + borderPx;
 			outMidY = (static_cast<float>(outTopY) + static_cast<float>(outBottomY)) * 0.5f;
 		}
 	};
@@ -220,8 +230,8 @@ void DrawRowPairConnectors(
 
 		int topYL = 0, bottomYL = 0, topYR = 0, bottomYR = 0;
 		float midYL = 0.0f, midYR = 0.0f;
-		computeMidAndBounds(spanL, leftOriginY, leftTopMargin, leftTopSub, leftLineH, topYL, bottomYL, midYL);
-		computeMidAndBounds(spanR, rightOriginY, rightTopMargin, rightTopSub, rightLineH, topYR, bottomYR, midYR);
+		computeMidAndBounds(spanL, leftOriginY, leftTopMargin, leftTopSub, leftLineH, leftLineOffset, topYL, bottomYL, midYL);
+		computeMidAndBounds(spanR, rightOriginY, rightTopMargin, rightTopSub, rightLineH, rightLineOffset, topYR, bottomYR, midYR);
 
 		if ((std::max)(bottomYL, bottomYR) < clipTop - leftLineH)
 			return;
@@ -492,7 +502,11 @@ void DrawPaneDiffBorders(CDC* pCacheDC, CMergeEditView& view, const CRect& rcCli
 	const int dpiX = GetWindowDpiX(view.GetSafeHwnd());
 	const int dpiY = GetWindowDpiY(view.GetSafeHwnd());
 	const int borderPx = (std::max)(1, ::MulDiv(1, dpiY, 96));
+	const int focusPx = (std::max)(borderPx, ::MulDiv(2, dpiY, 96));
 	const int seamPx = (std::max)(2, ::MulDiv(2, dpiY, 96));
+	// Shift horizontal diff borders into the top leading band of each line so
+	// underscores ('_') and descenders on the bottom row of a line stay unobstructed.
+	const int lineOffset = (lineH >= 4 * borderPx) ? borderPx : 0;
 	const int accentBarPx = (std::max)(2, ::MulDiv(3, dpiX, 96));
 
 	const int currentDiff = pDoc->GetCurrentDiff();
@@ -524,7 +538,7 @@ void DrawPaneDiffBorders(CDC* pCacheDC, CMergeEditView& view, const CRect& rcCli
 
 		const int yTop = topMargin + (span.topSubLine - topSub) * lineH;
 		const int yBottom = topMargin + (span.bottomSubLine - topSub) * lineH;
-		if (yBottom < topMargin - seamPx || yTop > paneH + seamPx)
+		if (yBottom + lineOffset + borderPx < topMargin - seamPx || yTop > paneH + seamPx)
 			return;
 
 		const COLORREF baseFill = GetDiffBaseFillColor(view, diff, isSelected);
@@ -532,24 +546,26 @@ void DrawPaneDiffBorders(CDC* pCacheDC, CMergeEditView& view, const CRect& rcCli
 
 		if (span.isZeroRealLines)
 		{
-			const int seamH = isSelected ? (seamPx + borderPx) : seamPx;
-			const int seamTop = (std::max)(topMargin, yTop - seamH / 2);
+			const int seamH = isSelected ? focusPx : seamPx;
+			const int seamTop = (yTop > topMargin) ? (yTop + lineOffset) : topMargin;
 			pCacheDC->FillSolidRect(0, seamTop, paneW, seamH, borderClr);
 		}
 		else
 		{
-			const int framePx = isSelected ? (std::max)(borderPx, ::MulDiv(2, dpiY, 96)) : borderPx;
-			pCacheDC->FillSolidRect(0, yTop, paneW, framePx, borderClr);
-			pCacheDC->FillSolidRect(0, (std::max)(yTop, yBottom - framePx), paneW, framePx, borderClr);
+			const int frameTop = yTop + lineOffset;
+			const int frameBottomLineY = yBottom + lineOffset;
+			const int frameH = (std::max)(borderPx, (frameBottomLineY + borderPx) - frameTop);
+			pCacheDC->FillSolidRect(0, frameTop, paneW, borderPx, borderClr);
+			pCacheDC->FillSolidRect(0, frameBottomLineY, paneW, borderPx, borderClr);
 
 			if (paneIndex == 0)
 			{
-				pCacheDC->FillSolidRect(0, yTop, accentBarPx, yBottom - yTop, borderClr);
+				pCacheDC->FillSolidRect(0, frameTop, accentBarPx, frameH, borderClr);
 			}
 			else if (paneIndex == paneCount - 1)
 			{
 				pCacheDC->FillSolidRect(
-					(std::max)(0, paneW - accentBarPx), yTop, accentBarPx, yBottom - yTop, borderClr);
+					(std::max)(0, paneW - accentBarPx), frameTop, accentBarPx, frameH, borderClr);
 			}
 		}
 	};
