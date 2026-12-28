@@ -14,6 +14,7 @@
 
 #include "StdAfx.h"
 #include "LocationView.h"
+#include <cmath>
 #include <vector>
 #include "OptionsMgr.h"
 #include "MergeEditView.h"
@@ -217,9 +218,22 @@ void CLocationView::CalculateBars()
 		m_bar[pane].right = m_bar[pane].left + w;
 	}	const double hTotal = rc.Height() - (2 * Y_OFFSET); // Height of draw area
 	int nbLines = 0;
-	pDoc->ForEachActiveGroupView([&](auto& pView) {
-		nbLines = max(nbLines, pView->GetSubLineCount());
-	});
+	const int nGroup = pDoc->GetActiveMergeView()->m_nThisGroup;
+	CMergeEditView* pView0 = pDoc->GetView(nGroup, 0);
+	if (pView0 != nullptr && pView0->IsConnectDiffBlocksActive())
+	{
+		const auto vAnchors = DiffConnectGutter::BuildGroupVirtualAnchors(*pDoc, nGroup);
+		if (!vAnchors.empty())
+			nbLines = vAnchors.back().vSub;
+	}
+	if (nbLines <= 0)
+	{
+		pDoc->ForEachActiveGroupView([&](auto& pView) {
+			nbLines = max(nbLines, pView->GetSubLineCount());
+		});
+	}
+	if (nbLines <= 0)
+		nbLines = 1;
 
 	m_lineInPix = hTotal / nbLines;
 	m_pixInLines = nbLines / hTotal;
@@ -257,14 +271,19 @@ void CLocationView::CalculateBlocks()
 		m_diffBlocks.reserve(nDiffs * 3 / 2); // Roughly pre-allocate space for the list.
 
 	int nGroup = pDoc->GetActiveMergeView()->m_nThisGroup;
-	int nLineCount = pDoc->GetView(nGroup, 0)->GetLineCount();
+	CMergeEditView *pView0 = pDoc->GetView(nGroup, 0);
+	const bool bConnectDiffMode = (pView0 != nullptr && pView0->IsConnectDiffBlocksActive());
+	const auto vAnchors = bConnectDiffMode
+		? DiffConnectGutter::BuildGroupVirtualAnchors(*pDoc, nGroup)
+		: std::vector<DiffConnectMap::VirtualAnchor>{};
+	int nLineCount = pView0->GetLineCount();
 	int nDiff = pDoc->m_diffList.FirstSignificantDiff();
 	while (nDiff != -1)
 	{
 		DIFFRANGE diff;
 		VERIFY(pDoc->m_diffList.GetDiff(nDiff, diff));
 
-		CMergeEditView *pView = pDoc->GetView(nGroup, 0);
+		CMergeEditView *pView = pView0;
 
 		DiffBlock block;
 		int i, nBlocks = 0;
@@ -292,14 +311,20 @@ void CLocationView::CalculateBlocks()
 			bs[nBlocks++] = maxY;
 		}
 		bs[nBlocks] = diff.dend + 1;
-		if (bs[nBlocks] >= nLineCount)
+		if (!bConnectDiffMode && bs[nBlocks] >= nLineCount)
 			bs[nBlocks] = nLineCount - 1;
 
 		for (i = 0; i < nBlocks; i++)
 		{
+			const int startSub = (bConnectDiffMode && !vAnchors.empty())
+				? DiffConnectGutter::ApparentLineToVirtualSub(*pDoc, nGroup, bs[i], vAnchors)
+				: pView->GetSubLineIndex(bs[i]);
+			const int endSub = (bConnectDiffMode && !vAnchors.empty())
+				? DiffConnectGutter::ApparentLineToVirtualSub(*pDoc, nGroup, bs[i + 1], vAnchors)
+				: pView->GetSubLineIndex(bs[i + 1]);
 			CalculateBlocksPixel(
-				pView->GetSubLineIndex(bs[i]),
-				pView->GetSubLineIndex(bs[i + 1]),
+				startSub,
+				endSub,
 				nBeginY, nEndY);
 
 			block.top_line = bs[i];
@@ -541,8 +566,25 @@ void CLocationView::OnDraw(CDC* pDC)
 
 					line.currentDiff = bInsideDiff || (nCurDiff != -1 && diCur.dbegin <= apparent1 && apparent1 <= diCur.dend);
 
-					apparent0 = pView->GetSubLineIndex(apparent0);
-					apparent1 = pView->GetSubLineIndex(apparent1);
+					if (bConnectDiffMode)
+					{
+						const auto vAnchorsMoved = DiffConnectGutter::BuildGroupVirtualAnchors(*pDoc, nGroup);
+						if (!vAnchorsMoved.empty())
+						{
+							apparent0 = DiffConnectGutter::ApparentLineToVirtualSub(*pDoc, nGroup, apparent0, vAnchorsMoved);
+							apparent1 = DiffConnectGutter::ApparentLineToVirtualSub(*pDoc, nGroup, apparent1, vAnchorsMoved);
+						}
+						else
+						{
+							apparent0 = pView->GetSubLineIndex(apparent0);
+							apparent1 = pView->GetSubLineIndex(apparent1);
+						}
+					}
+					else
+					{
+						apparent0 = pView->GetSubLineIndex(apparent0);
+						apparent1 = pView->GetSubLineIndex(apparent1);
+					}
 
 					int leftUpper = (int) (apparent0 * m_lineInPix + Y_OFFSET);
 					int leftLower = leftUpper + nBlockHeight - 1;
@@ -663,6 +705,16 @@ void CLocationView::OnMouseMove(UINT nFlags, CPoint point)
 
 		// Don't go above bars.
 		point.y = max(point.y, Y_OFFSET);
+
+		CMergeEditView* pView0 = pDoc->GetView(nGroup, 0);
+		if (pView0 != nullptr && pView0->IsConnectDiffBlocksActive())
+		{
+			const int nTargetVSub = static_cast<int>(std::lround(m_pixInLines * (point.y - Y_OFFSET)));
+			const int nVTop = (std::max)(0, nTargetVSub - pView0->GetScreenLines() / 2);
+			pView0->SyncGroupToVirtualTop(nVTop);
+			CView::OnMouseMove(nFlags, point);
+			return;
+		}
 
 		// Vertical scroll handlers are range safe, so there is no need to
 		// make sure value is valid and in range.
@@ -888,14 +940,26 @@ int CLocationView::GetLineFromYPos(int nYCoord, int bar, bool bRealLine /*= true
 {
 	CMergeEditView *pView = GetDocument()->GetActiveMergeGroupView(bar);
 
-	int nSubLineIndex = (int) (m_pixInLines * (nYCoord - Y_OFFSET));
+	int nSubLineIndex = 0;
+	if (pView->IsConnectDiffBlocksActive())
+	{
+		const int vSub = static_cast<int>(std::lround(m_pixInLines * (nYCoord - Y_OFFSET)));
+		const auto vAnchors = DiffConnectGutter::BuildGroupVirtualAnchors(*GetDocument(), pView->m_nThisGroup);
+		nSubLineIndex = !vAnchors.empty()
+			? static_cast<int>(std::lround(DiffConnectMap::VirtualToPaneSub(vSub, bar, vAnchors)))
+			: vSub;
+	}
+	else
+	{
+		nSubLineIndex = (int) (m_pixInLines * (nYCoord - Y_OFFSET));
+	}
 
 	// Keep sub-line index in range.
 	if (nSubLineIndex < 0)
 	{
 		nSubLineIndex = 0;
 	}
-	else if (nSubLineIndex >= pView->GetSubLineCount())
+	else if (pView->GetSubLineCount() > 0 && nSubLineIndex >= pView->GetSubLineCount())
 	{
 		nSubLineIndex = pView->GetSubLineCount() - 1;
 	}
@@ -951,13 +1015,17 @@ void CLocationView::DrawVisibleAreaRect(CDC *pClientDC, int nTopLine, int nBotto
 {
 	CMergeDoc* pDoc = GetDocument();
 	int nGroup = pDoc->GetActiveMergeView()->m_nThisGroup;
+	CMergeEditView* pView0 = pDoc->GetView(nGroup, 0);
+	const bool bConnectDiffMode = (pView0 != nullptr && pView0->IsConnectDiffBlocksActive());
 	
 	if (nTopLine == -1)
-		nTopLine = pDoc->GetView(nGroup, 0)->GetTopSubLine();
+		nTopLine = bConnectDiffMode ? pView0->GetConnectVirtualTopSubLine() : pView0->GetTopSubLine();
 	
 	if (nBottomLine == -1)
 	{
-		const int nScreenLines = pDoc->GetView(nGroup, 1)->GetScreenLines();
+		const int nScreenLines = bConnectDiffMode
+			? pView0->GetScreenLines()
+			: pDoc->GetView(nGroup, 1)->GetScreenLines();
 		nBottomLine = nTopLine + nScreenLines;
 	}
 
@@ -967,14 +1035,25 @@ void CLocationView::DrawVisibleAreaRect(CDC *pClientDC, int nTopLine, int nBotto
 	CRect rc;
 	GetClientRect(rc);
 	int nbLines = INT_MAX;
-	pDoc->ForEachActiveGroupView([&](auto& pView) {
-		nbLines = min(nbLines, pView->GetSubLineCount());
-	});
+	if (bConnectDiffMode)
+	{
+		const auto vAnchors = DiffConnectGutter::BuildGroupVirtualAnchors(*pDoc, nGroup);
+		if (!vAnchors.empty() && vAnchors.back().vSub > 0)
+			nbLines = vAnchors.back().vSub;
+	}
+	if (nbLines == INT_MAX)
+	{
+		pDoc->ForEachActiveGroupView([&](auto& pView) {
+			nbLines = min(nbLines, pView->GetSubLineCount());
+		});
+	}
 
-	int nTopCoord = static_cast<int>(Y_OFFSET +
-			(static_cast<double>(nTopLine * m_lineInPix)));
-	int nBottomCoord = static_cast<int>(Y_OFFSET +
-			(static_cast<double>(nBottomLine * m_lineInPix)));
+	int nTopCoord = bConnectDiffMode
+		? static_cast<int>(std::lround(Y_OFFSET + static_cast<double>(nTopLine) * m_lineInPix))
+		: static_cast<int>(Y_OFFSET + (static_cast<double>(nTopLine * m_lineInPix)));
+	int nBottomCoord = bConnectDiffMode
+		? static_cast<int>(std::lround(Y_OFFSET + static_cast<double>(nBottomLine) * m_lineInPix))
+		: static_cast<int>(Y_OFFSET + (static_cast<double>(nBottomLine * m_lineInPix)));
 	
 	double xbarBottom = min(nbLines / m_pixInLines + Y_OFFSET, rc.Height() - Y_OFFSET);
 	int barBottom = (int)xbarBottom;
@@ -1023,10 +1102,14 @@ void CLocationView::UpdateVisiblePos(int nTopLine, int nBottomLine)
 		if (std::all_of(m_nSubLineCount, m_nSubLineCount + pDoc->m_nBuffers,
 			[&](int nSubLineCount) { return nSubLineCount == pDoc->GetView(nGroup, pane++)->GetSubLineCount(); }))
 		{
-			int nTopCoord = static_cast<int>(Y_OFFSET +
-					(static_cast<double>(nTopLine * m_lineInPix)));
-			int nBottomCoord = static_cast<int>(Y_OFFSET +
-					(static_cast<double>(nBottomLine * m_lineInPix)));
+			CMergeEditView* pView0 = pDoc->GetView(nGroup, 0);
+			const bool bConnectDiffMode = (pView0 != nullptr && pView0->IsConnectDiffBlocksActive());
+			int nTopCoord = bConnectDiffMode
+				? static_cast<int>(std::lround(Y_OFFSET + static_cast<double>(nTopLine) * m_lineInPix))
+				: static_cast<int>(Y_OFFSET + (static_cast<double>(nTopLine * m_lineInPix)));
+			int nBottomCoord = bConnectDiffMode
+				? static_cast<int>(std::lround(Y_OFFSET + static_cast<double>(nBottomLine) * m_lineInPix))
+				: static_cast<int>(Y_OFFSET + (static_cast<double>(nBottomLine * m_lineInPix)));
 			if (m_visibleTop != nTopCoord || m_visibleBottom != nBottomCoord)
 			{
 				// Visible area was changed

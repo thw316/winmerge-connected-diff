@@ -161,6 +161,7 @@ public:
 	const COLORSETTINGS& GetCachedColors() const { return m_cachedColors; }
 	void SetConnectDiffBlocks(bool bEnable, bool bRefreshView = true);
 	bool IsConnectDiffBlocksActive() const;
+	int GetConnectVirtualTopSubLine() const;
 	void SyncGroupToVirtualTop(int vTop);
 	void ScrollGroupToApparentLine(int apparentLine, int linesAbove);
 	void InvalidateParentConnectorGutter();

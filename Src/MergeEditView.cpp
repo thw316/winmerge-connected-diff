@@ -1055,7 +1055,10 @@ void CMergeEditView::UpdateSiblingScrollPos (bool bHorz)
 
 	CWnd* pWnd = GetFocus();
 	if (!m_bDetailView || (pWnd && pWnd->m_hWnd == this->m_hWnd))
-		UpdateLocationViewPosition(m_nTopSubLine, m_nTopSubLine + GetScreenLines());
+	{
+		const int nLocTop = IsConnectDiffBlocksActive() ? GetConnectVirtualTopSubLine() : m_nTopSubLine;
+		UpdateLocationViewPosition(nLocTop, nLocTop + GetScreenLines());
+	}
 	InvalidateParentConnectorGutter();
 }
 
@@ -4058,6 +4061,16 @@ bool CMergeEditView::IsConnectDiffBlocksActive() const
 	return true;
 }
 
+int CMergeEditView::GetConnectVirtualTopSubLine() const
+{
+	if (auto* pSplitter = dynamic_cast<CSplitterWndEx*>(GetParentSplitter(this, false)))
+	{
+		const int nRow = (GetDlgCtrlID() - AFX_IDW_PANE_FIRST) / 16;
+		return pSplitter->GetVirtualTopSubLine(nRow);
+	}
+	return m_nTopSubLine;
+}
+
 void CMergeEditView::SyncGroupToVirtualTop(int vTop)
 {
 	CMergeDoc* pDoc = GetDocument();
@@ -4099,7 +4112,7 @@ void CMergeEditView::SyncGroupToVirtualTop(int vTop)
 	}
 
 	RecalcVertScrollBar(false, true);
-	UpdateLocationViewPosition(m_nTopSubLine, m_nTopSubLine + GetScreenLines());
+	UpdateLocationViewPosition(clampedVTop, clampedVTop + effScreen);
 	InvalidateParentConnectorGutter();
 }
 
