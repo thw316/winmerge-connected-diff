@@ -1915,8 +1915,12 @@ void CMainFrame::UpdateFont(FRAMETYPE frame)
 		{
 			CMergeDoc *pMergeDoc = dynamic_cast<CMergeDoc *>(pDoc);
 			if (pMergeDoc != nullptr)
+			{
 				for (auto& pView: pMergeDoc->GetViewList())
 					pView->SetFont(theApp.m_lfDiff);
+				if (CMergeEditFrame* pFrame = pMergeDoc->GetParentFrame())
+					pFrame->UpdateDiffPaneLayout();
+			}
 		}
 		if (m_pOutputDoc)
 		{

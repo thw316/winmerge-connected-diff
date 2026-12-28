@@ -48,6 +48,7 @@ public:
 	void HideFilterBar();
 	CLineFilterBar* GetFilterBar() { return m_pFilterBar.get(); }
 	void ShowMergeResultPane(bool bVisible = true);
+	void UpdateDiffPaneLayout();
 
 // Attributes
 protected:
@@ -91,6 +92,7 @@ private:
 private:
 	void UpdateHeaderSizes();
 	CMergeDoc * m_pMergeDoc;
+	bool m_bLastDiffPaneFollowCursor = false;
 
 	//{{AFX_MSG(CMergeEditFrame)
 	afx_msg int OnCreate(LPCREATESTRUCT lpCreateStruct);

@@ -1058,6 +1058,9 @@ void CMergeEditView::OnDisplayDiff(int nDiff /*=0*/)
 {
 	int newlineBegin, newlineEnd;
 	CMergeDoc *pd = GetDocument();
+	const int prevBegin = m_lineBegin;
+	const int prevEnd = m_lineEnd;
+	const bool bSingleLine = GetOptionsMgr()->GetBool(OPT_DIFF_PANE_SINGLE_LINE);
 	if (nDiff < 0 || nDiff >= pd->m_diffList.GetSize())
 	{
 		newlineBegin = 0;
@@ -1070,33 +1073,109 @@ void CMergeEditView::OnDisplayDiff(int nDiff /*=0*/)
 
 		newlineBegin = curDiff.dbegin;
 		ASSERT (newlineBegin >= 0);
-		newlineEnd = curDiff.dend;
+		newlineEnd = bSingleLine
+			? newlineBegin
+			: curDiff.dend;
 	}
 
 	m_lineBegin = newlineBegin;
 	m_lineEnd = newlineEnd;
 
 	int nLineCount = GetLineCount();
-	if (m_lineBegin > nLineCount)
+	if (m_lineBegin >= nLineCount && nLineCount > 0)
 		m_lineBegin = nLineCount - 1;
-	if (m_lineEnd > nLineCount)
+	if (m_lineEnd >= nLineCount && nLineCount > 0)
 		m_lineEnd = nLineCount - 1;
 
-	if (m_nTopLine == newlineBegin)
+	const bool rangeChanged = (prevBegin != m_lineBegin || prevEnd != m_lineEnd);
+	if (m_nTopLine == m_lineBegin && !rangeChanged)
 		return;
 
 	// scroll to the first line of the diff
-	vector<WordDiff> worddiffs;
-	if (GetOptionsMgr()->GetBool(OPT_SCROLL_TO_FIRST_INLINE_DIFF))
-		worddiffs = pd->GetWordDiffArrayInDiffBlock(nDiff);
-	CEPoint pt = worddiffs.size() > 0 ?
-		CEPoint{ worddiffs[0].begin[m_nThisPane], worddiffs[0].beginline[m_nThisPane] } : 
-		CEPoint{ 0, m_lineBegin };
+	CEPoint pt{ 0, m_lineBegin };
+	if (GetOptionsMgr()->GetBool(OPT_SCROLL_TO_FIRST_INLINE_DIFF) &&
+		nDiff >= 0 && nDiff < pd->m_diffList.GetSize() &&
+		!pd->IsEditedAfterRescan(-1))
+	{
+		if (bSingleLine)
+		{
+			const int lineLen = GetLineLength(m_lineBegin);
+			for (const auto& wd : pd->GetWordDiffArray(m_lineBegin))
+			{
+				if (wd.beginline[m_nThisPane] == m_lineBegin && wd.begin[m_nThisPane] > 0)
+				{
+					pt.x = (std::min)(wd.begin[m_nThisPane], lineLen);
+					break;
+				}
+			}
+		}
+		else
+		{
+			const vector<WordDiff> worddiffs = pd->GetWordDiffArrayInDiffBlock(nDiff);
+			if (!worddiffs.empty())
+				pt = CEPoint{ worddiffs[0].begin[m_nThisPane], worddiffs[0].beginline[m_nThisPane] };
+		}
+	}
 	ScrollToLine(m_lineBegin);
 	if (pt.x > 0)
 		EnsureVisible(pt);
+	else
+		ScrollToChar(0);
+
+	if (rangeChanged)
+		Invalidate();
 
 	// update the width of the horizontal scrollbar
+	InvalidateHorzScrollBar();
+}
+
+void CMergeEditView::OnDisplayLine(int nLine)
+{
+	CMergeDoc *pd = GetDocument();
+	const int nLineCount = GetLineCount();
+	const int prevBegin = m_lineBegin;
+	const int prevEnd = m_lineEnd;
+
+	if (nLine < 0 || nLine >= nLineCount)
+	{
+		m_lineBegin = 0;
+		m_lineEnd = -1;
+		if (prevBegin != m_lineBegin || prevEnd != m_lineEnd)
+			Invalidate();
+		return;
+	}
+
+	m_lineBegin = nLine;
+	m_lineEnd = nLine;
+
+	if (prevBegin == m_lineBegin && prevEnd == m_lineEnd && m_nTopLine == m_lineBegin)
+		return;
+
+	ScrollToLine(m_lineBegin);
+	if (GetOptionsMgr()->GetBool(OPT_SCROLL_TO_FIRST_INLINE_DIFF) &&
+		pd != nullptr && !pd->IsEditedAfterRescan(-1))
+	{
+		const int lineLen = GetLineLength(m_lineBegin);
+		int firstDiffCol = 0;
+		for (const auto& wd : pd->GetWordDiffArray(m_lineBegin))
+		{
+			if (wd.beginline[m_nThisPane] == m_lineBegin && wd.begin[m_nThisPane] > 0)
+			{
+				firstDiffCol = (std::min)(wd.begin[m_nThisPane], lineLen);
+				break;
+			}
+		}
+		if (firstDiffCol > 0)
+			EnsureVisible(CEPoint{ firstDiffCol, m_lineBegin });
+		else
+			ScrollToChar(0);
+	}
+	else
+	{
+		ScrollToChar(0);
+	}
+
+	Invalidate();
 	InvalidateHorzScrollBar();
 }
 
@@ -2659,6 +2738,39 @@ void CMergeEditView::OnUpdateCaret()
 		m_bCurrentLineIsDiff = true;
 	else
 		m_bCurrentLineIsDiff = false;
+
+	if (!m_bDetailView && GetOptionsMgr()->GetBool(OPT_DIFF_PANE_FOLLOW_CURSOR))
+	{
+		CMergeDoc* pd = GetDocument();
+		if (pd != nullptr && (GetFocus() == this || pd->GetActiveMergeView() == this))
+		{
+			if (GetOptionsMgr()->GetBool(OPT_DIFF_PANE_SINGLE_LINE))
+			{
+				pd->ForEachView([nScreenLine](auto& pView) {
+					if (pView->m_bDetailView)
+						pView->OnDisplayLine(nScreenLine);
+				});
+			}
+			else
+			{
+				const int nDiff = LineToDiff(nScreenLine);
+				if (nDiff != -1 && pd->m_diffList.IsDiffSignificant(nDiff))
+				{
+					pd->ForEachView([nDiff](auto& pView) {
+						if (pView->m_bDetailView)
+							pView->OnDisplayDiff(nDiff);
+					});
+				}
+				else
+				{
+					pd->ForEachView([nScreenLine](auto& pView) {
+						if (pView->m_bDetailView)
+							pView->OnDisplayLine(nScreenLine);
+					});
+				}
+			}
+		}
+	}
 }
 /**
  * @brief Select linedifference in the current line.
@@ -4366,6 +4478,8 @@ void CMergeEditView::ZoomText(short amount)
 		}
 		if (CMergeResultView* pView = pDoc->GetMergeResultView())
 			pView->SetFont(lf);
+		if (CMergeEditFrame* pFrame = pDoc->GetParentFrame())
+			pFrame->UpdateDiffPaneLayout();
 	}
 	RepaintLocationPane();
 

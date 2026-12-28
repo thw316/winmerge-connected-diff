@@ -466,6 +466,13 @@ void CSplitterWndEx::OnSettingChange(UINT uFlags, LPCTSTR lpszSection)
 	__super::OnSettingChange(uFlags, lpszSection);
 }
 
+int CSplitterWndEx::GetVerticalOverheadForRows(int nRows) const
+{
+	const int rows = (std::max)(1, nRows);
+	const int hscroll = ((GetScrollStyle() & WS_HSCROLL) != 0) ? ::GetSystemMetrics(SM_CYHSCROLL) : 0;
+	return (rows - 1) * m_cySplitterGap + 2 * m_cyBorder + hscroll;
+}
+
 void CSplitterWndEx::FlipSplit()
 {
 	int nRows = m_nCols, nCols = m_nRows;

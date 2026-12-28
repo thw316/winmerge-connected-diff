@@ -32,6 +32,8 @@ public:
 	bool    m_bBreakOnWords;
 	int     m_nBreakType;
 	bool    m_bMergeResultPaneEnabled;
+	bool    m_bDiffPaneSingleLine;
+	bool    m_bDiffPaneFollowCursor;
 	String m_breakChars;
 	//}}AFX_DATA
 
