@@ -34,14 +34,33 @@ struct COLORSETTINGS
 	CEColor	clrSelWordDiff;		/**< Selected word difference color */
 	CEColor	clrSelWordDiffDeleted;	/**< Selected word difference deleted color */
 	CEColor	clrSelWordDiffText;	/**< Selected word difference text color */
+	CEColor	clrBinaryDiff;		/**< Binary difference background color (COLOR_NONE = fallback) */
+	CEColor	clrBinaryDiffText;	/**< Binary difference text color (COLOR_NONE = fallback) */
+	CEColor	clrSelBinaryDiff;	/**< Selected binary difference background color (COLOR_NONE = fallback) */
+	CEColor	clrSelBinaryDiffText;	/**< Selected binary difference text color (COLOR_NONE = fallback) */
+	CEColor	clrBinarySeparator;	/**< Binary editor separator color (COLOR_NONE = default) */
+	CEColor	clrLocationDiff;	/**< Location pane difference color (COLOR_NONE = fallback) */
+	CEColor	clrLocationDiffDeleted;	/**< Location pane deleted difference color (COLOR_NONE = fallback) */
+	CEColor	clrLocationSelDiff;	/**< Location pane selected difference color (COLOR_NONE = fallback) */
+	CEColor	clrSemanticAddition;	/**< Semantic addition accent color (COLOR_NONE = default) */
+	CEColor	clrSemanticDeletion;	/**< Semantic deletion accent color (COLOR_NONE = default) */
+	CEColor	clrSemanticModification;/**< Semantic modification accent color (COLOR_NONE = default) */
+	CEColor	clrSemanticFocus;	/**< Semantic active hunk focus ring color (COLOR_NONE = default) */
 };
 
 class COptionsMgr;
 
 namespace Options { namespace DiffColors {
 
+constexpr uint32_t COLOR_NONE = 0xffffffffu;
+
 void Init(COptionsMgr *pOptionsMgr);
 void Load(const COptionsMgr *pOptionsMgr, COLORSETTINGS& colors);
 void Save(COptionsMgr *pOptionsMgr, const COLORSETTINGS& colors);
+void ResetOptionalColors(COptionsMgr *pOptionsMgr);
+inline CEColor ResolveColor(CEColor specific, CEColor fallback)
+{
+	return (static_cast<uint32_t>(specific) != COLOR_NONE) ? specific : fallback;
+}
 
 }}

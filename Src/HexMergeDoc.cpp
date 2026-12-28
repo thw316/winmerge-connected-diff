@@ -19,6 +19,7 @@
 #include "HexMergeView.h"
 #include "IDirDoc.h"
 #include "OptionsDef.h"
+#include "OptionsDiffColors.h"
 #include "SaveClosingDlg.h"
 #include "SelectPluginDlg.h"
 #include "paths.h"
@@ -599,14 +600,22 @@ static void Customize(IHexEditorWindow::Colors *colors)
 	colors->iBkColorValue = pSyntaxColors->GetColor(COLORINDEX_BKGND);
 	colors->iSelTextColorValue = pSyntaxColors->GetColor(COLORINDEX_SELTEXT);
 	colors->iSelBkColorValue = pSyntaxColors->GetColor(COLORINDEX_SELBKGND);
-	colors->iDiffBkColorValue = pOptionsMgr->GetInt(OPT_CLR_DIFF);
-	colors->iSelDiffBkColorValue = pOptionsMgr->GetInt(OPT_CLR_SELECTED_DIFF);
-	colors->iDiffTextColorValue = pOptionsMgr->GetInt(OPT_CLR_DIFF_TEXT);
-	if (colors->iDiffTextColorValue == 0xFFFFFFFF)
+	auto resolveColor = [&](const String& key, const String& fallbackKey) -> COLORREF {
+		const CEColor specific = static_cast<uint32_t>(pOptionsMgr->GetInt(key));
+		const CEColor fallback = static_cast<uint32_t>(pOptionsMgr->GetInt(fallbackKey));
+		return static_cast<COLORREF>(Options::DiffColors::ResolveColor(specific, fallback));
+	};
+	colors->iDiffBkColorValue = resolveColor(OPT_CLR_BINARY_DIFF, OPT_CLR_DIFF);
+	colors->iSelDiffBkColorValue = resolveColor(OPT_CLR_SELECTED_BINARY_DIFF, OPT_CLR_SELECTED_DIFF);
+	colors->iDiffTextColorValue = resolveColor(OPT_CLR_BINARY_DIFF_TEXT, OPT_CLR_DIFF_TEXT);
+	if (colors->iDiffTextColorValue == Options::DiffColors::COLOR_NONE)
 		colors->iDiffTextColorValue = colors->iTextColorValue;
-	colors->iSelDiffTextColorValue = pOptionsMgr->GetInt(OPT_CLR_SELECTED_DIFF_TEXT);
-	if (colors->iSelDiffTextColorValue == 0xFFFFFFFF)
+	colors->iSelDiffTextColorValue = resolveColor(OPT_CLR_SELECTED_BINARY_DIFF_TEXT, OPT_CLR_SELECTED_DIFF_TEXT);
+	if (colors->iSelDiffTextColorValue == Options::DiffColors::COLOR_NONE)
 		colors->iSelDiffTextColorValue = colors->iTextColorValue;
+	const uint32_t clrSep = static_cast<uint32_t>(pOptionsMgr->GetInt(OPT_CLR_BINARY_SEPARATOR));
+	if (clrSep != Options::DiffColors::COLOR_NONE)
+		colors->iSepColorValue = static_cast<COLORREF>(clrSep);
 }
 
 /**

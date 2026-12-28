@@ -23,6 +23,7 @@
 #include "PropSyntaxColors.h"
 #include "PropMarkerColors.h"
 #include "PropDirColors.h"
+#include "PropBinaryLocationColors.h"
 #include "PropSysColors.h"
 #include "PropCodepage.h"
 #include "PropArchive.h"
@@ -81,6 +82,7 @@ protected:
 	PropSyntaxColors m_pageSyntaxColors;
 	PropMarkerColors m_pageMarkerColors;
 	PropDirColors m_pageDirColors;
+	PropBinaryLocationColors m_pageBinaryLocationColors;
 	PropSysColors m_pageSysColors;
 	PropArchive m_pageArchive;
 	PropProject m_pageProject;

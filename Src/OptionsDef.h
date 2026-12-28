@@ -193,6 +193,21 @@ inline const String OPT_CLR_SELECTED_WORDDIFF {_T("Settings/SelectedWordDifferen
 inline const String OPT_CLR_SELECTED_WORDDIFF_DELETED {_T("Settings/SelectedWordDifferenceDeletedColor"s)};
 // The selected word difference text color
 inline const String OPT_CLR_SELECTED_WORDDIFF_TEXT {_T("Settings/SelectedWordDifferenceTextColor"s)};
+// Binary comparison difference colors (COLOR_NONE / 0xffffffff falls back to OPT_CLR_DIFF*)
+inline const String OPT_CLR_BINARY_DIFF {_T("Settings/BinaryDifferenceColor"s)};
+inline const String OPT_CLR_BINARY_DIFF_TEXT {_T("Settings/BinaryDifferenceTextColor"s)};
+inline const String OPT_CLR_SELECTED_BINARY_DIFF {_T("Settings/SelectedBinaryDifferenceColor"s)};
+inline const String OPT_CLR_SELECTED_BINARY_DIFF_TEXT {_T("Settings/SelectedBinaryDifferenceTextColor"s)};
+inline const String OPT_CLR_BINARY_SEPARATOR {_T("Settings/BinarySeparatorColor"s)};
+// Location pane difference marker colors (COLOR_NONE / 0xffffffff falls back to OPT_CLR_DIFF*)
+inline const String OPT_CLR_LOCATION_DIFF {_T("Settings/LocationPaneDiffColor"s)};
+inline const String OPT_CLR_LOCATION_DIFF_DELETED {_T("Settings/LocationPaneDiffDeletedColor"s)};
+inline const String OPT_CLR_LOCATION_SELECTED_DIFF {_T("Settings/LocationPaneSelectedDiffColor"s)};
+// Semantic diff accent and focus colors (COLOR_NONE / 0xffffffff falls back to theme-adaptive defaults)
+inline const String OPT_CLR_SEMANTIC_ADDITION {_T("Settings/SemanticAdditionColor"s)};
+inline const String OPT_CLR_SEMANTIC_DELETION {_T("Settings/SemanticDeletionColor"s)};
+inline const String OPT_CLR_SEMANTIC_MODIFICATION {_T("Settings/SemanticModificationColor"s)};
+inline const String OPT_CLR_SEMANTIC_FOCUS {_T("Settings/SemanticFocusColor"s)};
 // Whether to use default (theme) text colors
 inline const String OPT_CLR_DEFAULT_TEXT_COLORING {_T("Settings/DefaultTextColoring"s)};
 

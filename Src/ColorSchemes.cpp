@@ -5,6 +5,8 @@
 #include "DirTravel.h"
 #include "paths.h"
 #include "Environment.h"
+#include "OptionsMgr.h"
+#include "OptionsDiffColors.h"
 #include <set>
 
 namespace ColorSchemes
@@ -74,6 +76,16 @@ std::vector<String> GetColorSchemeNames()
 	}
 
 	return std::vector<String>(names.begin(), names.end());
+}
+
+int ImportColorScheme(COptionsMgr* pOptionsMgr, const String& path)
+{
+	if (pOptionsMgr == nullptr)
+		return COption::OPT_ERR;
+	if (!paths::DoesPathExist(path))
+		return COption::OPT_NOTFOUND;
+	Options::DiffColors::ResetOptionalColors(pOptionsMgr);
+	return pOptionsMgr->ImportOptions(path);
 }
 
 }

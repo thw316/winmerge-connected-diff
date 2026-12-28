@@ -390,7 +390,7 @@ BOOL CMergeApp::InitInstance()
 		{
 			const String path = ColorSchemes::GetColorSchemePath( 
 				GetOptionsMgr()->GetString(dmType == DarkMode::DarkModeType::dark ? OPT_COLOR_SCHEME_DARK : OPT_COLOR_SCHEME));
-			GetOptionsMgr()->ImportOptions(path);
+			ColorSchemes::ImportColorScheme(GetOptionsMgr(), path);
 			GetOptionsMgr()->SaveOption(OPT_COLOR_MODE_EFFECTIVE, dmType == DarkMode::DarkModeType::dark ? 1 : 0);
 		}
 		DarkMode::initDarkMode();
