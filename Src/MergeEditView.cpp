@@ -69,7 +69,6 @@ IMPLEMENT_DYNCREATE(CMergeEditView, CGhostTextView)
 CMergeEditView::CMergeEditView()
 : m_bCurrentLineIsDiff(false)
 , m_bConnectDiffBlocks(false)
-, m_bInMasterScrollbarUpdate(false)
 , m_nThisPane(0)
 , m_nThisGroup(0)
 , m_bDetailView(false)
@@ -3501,6 +3500,7 @@ void CMergeEditView::RefreshOptions()
 		GetDocument()->IsMixedEOL(m_nThisPane));
 
 	Options::DiffColors::Load(GetOptionsMgr(), m_cachedColors);
+	InvalidateParentConnectorGutter();
 }
 
 void CMergeEditView::OnScripts(UINT nID)
@@ -4058,30 +4058,6 @@ bool CMergeEditView::IsConnectDiffBlocksActive() const
 	return true;
 }
 
-CMergeEditView* CMergeEditView::GetMasterScrollView() const
-{
-	const CMergeDoc* pDoc = GetDocument();
-	if (pDoc == nullptr)
-		return const_cast<CMergeEditView*>(this);
-
-	CMergeEditView* pBest = nullptr;
-	int bestSubLines = -1;
-	for (int nPane = 0; nPane < pDoc->m_nBuffers; ++nPane)
-	{
-		CMergeEditView* pView = GetGroupView(nPane);
-		if (pView != nullptr)
-		{
-			const int subCount = pView->GetSubLineCount();
-			if (subCount > bestSubLines)
-			{
-				bestSubLines = subCount;
-				pBest = pView;
-			}
-		}
-	}
-	return (pBest != nullptr) ? pBest : const_cast<CMergeEditView*>(this);
-}
-
 void CMergeEditView::SyncGroupToVirtualTop(int vTop)
 {
 	CMergeDoc* pDoc = GetDocument();
@@ -4173,7 +4149,7 @@ void CMergeEditView::OnDrawOverlay(CDC* pCacheDC, const CRect& rcClient)
 
 void CMergeEditView::RecalcVertScrollBar(bool bPositionOnly /*= false*/, bool bRedraw /*= true*/)
 {
-	if (IsConnectDiffBlocksActive() && !m_bInMasterScrollbarUpdate)
+	if (IsConnectDiffBlocksActive())
 	{
 		CMergeDoc* pDoc = GetDocument();
 		if (pDoc != nullptr)

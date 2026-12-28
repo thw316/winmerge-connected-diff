@@ -95,7 +95,6 @@ private:
 
 	bool m_bCurrentLineIsDiff; /**< `true` if cursor is in diff line */
 	bool m_bConnectDiffBlocks;
-	bool m_bInMasterScrollbarUpdate;
 	int m_nClickedColumn;
 
 	std::shared_ptr<LangServices::ISyntaxParser> m_pTreeSitterParser;
@@ -162,7 +161,6 @@ public:
 	const COLORSETTINGS& GetCachedColors() const { return m_cachedColors; }
 	void SetConnectDiffBlocks(bool bEnable, bool bRefreshView = true);
 	bool IsConnectDiffBlocksActive() const;
-	CMergeEditView* GetMasterScrollView() const;
 	void SyncGroupToVirtualTop(int vTop);
 	void ScrollGroupToApparentLine(int apparentLine, int linesAbove);
 	void InvalidateParentConnectorGutter();

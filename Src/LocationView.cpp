@@ -24,7 +24,7 @@
 #include "memdc.h"
 #include "SyntaxColors.h"
 #include "MergeLineFlags.h"
-#include "DiffConnectMap.h"
+#include "DiffConnectGutter.h"
 
 #ifdef _DEBUG
 #define new DEBUG_NEW
@@ -422,32 +422,22 @@ void CLocationView::OnDraw(CDC* pDC)
 		pDoc->m_diffList.GetDiff(nCurDiff, diCur);
 
 	const bool bConnectDiffMode = pDoc->GetView(nGroup, 0)->IsConnectDiffBlocksActive();
-	const COLORREF editorBg = static_cast<COLORREF>(pDoc->GetView(nGroup, 0)->GetColor(COLORINDEX_WHITESPACE));
-	const bool bDarkEditor = ((GetRValue(editorBg) * 299 + GetGValue(editorBg) * 587 + GetBValue(editorBg) * 114) / 1000) < 128;
-	const int dpiY = dc.GetDeviceCaps(LOGPIXELSY);
-	const int minOverviewPx = (std::max)(3, ::MulDiv(3, (dpiY > 0) ? dpiY : 96, 96));
-	auto resolveOptionalColor = [](const COptionsMgr* pMgr, const String& optKey, COLORREF fallback) -> COLORREF {
-		if (pMgr != nullptr)
-		{
-			const auto& val = pMgr->Get(optKey);
-			if (val.GetType() == varprop::VT_INT)
-			{
-				const uint32_t clr = static_cast<uint32_t>(val.GetInt());
-				if (clr != 0xffffffffu)
-					return static_cast<COLORREF>(clr);
-			}
-		}
-		return fallback;
-	};
-	const COptionsMgr* pOptionsMgr = GetOptionsMgr();
-	const COLORREF clrSemAdd = resolveOptionalColor(pOptionsMgr, _T("Settings/SemanticAdditionColor"),
-		bDarkEditor ? RGB(16, 185, 129) : RGB(5, 150, 105));
-	const COLORREF clrSemDel = resolveOptionalColor(pOptionsMgr, _T("Settings/SemanticDeletionColor"),
-		bDarkEditor ? RGB(244, 63, 94) : RGB(225, 29, 72));
-	const COLORREF clrSemMod = resolveOptionalColor(pOptionsMgr, _T("Settings/SemanticModificationColor"),
-		bDarkEditor ? RGB(245, 158, 11) : RGB(217, 119, 6));
-	const COLORREF clrSemFocus = resolveOptionalColor(pOptionsMgr, _T("Settings/SemanticFocusColor"),
-		bDarkEditor ? RGB(56, 189, 248) : RGB(2, 132, 199));
+	int minOverviewPx = 3;
+	COLORREF clrSemAdd = CLR_NONE;
+	COLORREF clrSemDel = CLR_NONE;
+	COLORREF clrSemMod = CLR_NONE;
+	COLORREF clrSemFocus = CLR_NONE;
+	if (bConnectDiffMode)
+	{
+		const COLORREF editorBg = static_cast<COLORREF>(pDoc->GetView(nGroup, 0)->GetColor(COLORINDEX_WHITESPACE));
+		const bool bDarkEditor = DiffConnectGutter::IsColorDark(editorBg);
+		const int dpiY = dc.GetDeviceCaps(LOGPIXELSY);
+		minOverviewPx = (std::max)(3, ::MulDiv(3, (dpiY > 0) ? dpiY : 96, 96));
+		clrSemAdd = DiffConnectGutter::GetSemanticAccentColor(DiffConnectMap::DiffSemanticKind::Addition, bDarkEditor);
+		clrSemDel = DiffConnectGutter::GetSemanticAccentColor(DiffConnectMap::DiffSemanticKind::Deletion, bDarkEditor);
+		clrSemMod = DiffConnectGutter::GetSemanticAccentColor(DiffConnectMap::DiffSemanticKind::Modification, bDarkEditor);
+		clrSemFocus = DiffConnectGutter::GetFocusRingColor(bDarkEditor);
+	}
 
 	vector<DiffBlock>::const_iterator iter = m_diffBlocks.begin();
 	for (; iter != m_diffBlocks.end(); ++iter)
@@ -509,15 +499,18 @@ void CLocationView::OnDraw(CDC* pDC)
 
 						CRect r(m_bar[pane].left, (*iter).top_coord, m_bar[pane].right, (*iter).bottom_coord);
 						if (r.Height() < minOverviewPx)
+						{
 							r.bottom = (std::min)(static_cast<long>(m_bar[pane].bottom), r.top + minOverviewPx);
+							if (r.Height() < minOverviewPx)
+								r.top = (std::max)(static_cast<long>(m_bar[pane].top), r.bottom - minOverviewPx);
+						}
 						DrawRect(&dc, r, markerClr, bInsideDiff);
 						if (bInsideDiff)
 						{
 							CRect focusRect(r);
 							focusRect.DeflateRect(1, 0);
-							if (focusRect.Height() < minOverviewPx)
-								focusRect.bottom = focusRect.top + minOverviewPx;
-							dc.Draw3dRect(focusRect, clrSemFocus, clrSemFocus);
+							if (focusRect.Width() > 0 && focusRect.Height() > 0)
+								dc.Draw3dRect(focusRect, clrSemFocus, clrSemFocus);
 						}
 					}
 				}

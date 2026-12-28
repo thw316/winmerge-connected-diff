@@ -33,11 +33,19 @@ int GetConnectorGapWidth(HWND hWnd);
 int GetSemanticSymbolColumnWidth(HWND hWnd);
 
 /**
- * @brief Build monotonic subline scroll anchors between two views of the same CMergeDoc.
+ * @brief Return true if the given RGB color has dark perceived luminance (< 128).
  */
-std::vector<DiffConnectMap::AnchorPair> BuildViewScrollAnchors(
-	CMergeEditView& viewA,
-	CMergeEditView& viewB);
+bool IsColorDark(COLORREF clr);
+
+/**
+ * @brief Resolve the semantic accent color for a diff kind from options with theme-adaptive fallback.
+ */
+COLORREF GetSemanticAccentColor(DiffConnectMap::DiffSemanticKind kind, bool isDarkBg);
+
+/**
+ * @brief Resolve the active diff hunk focus ring color from options with theme-adaptive fallback.
+ */
+COLORREF GetFocusRingColor(bool isDarkBg);
 
 /**
  * @brief Build composite multi-pane virtual scroll timeline anchors for a view group.

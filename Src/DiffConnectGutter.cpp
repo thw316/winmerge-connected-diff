@@ -47,12 +47,6 @@ int GetWindowDpiY(HWND hWnd)
 	return (dpiY > 0) ? dpiY : 96;
 }
 
-bool IsColorDark(COLORREF clr)
-{
-	const int luma = (GetRValue(clr) * 299 + GetGValue(clr) * 587 + GetBValue(clr) * 114) / 1000;
-	return luma < 128;
-}
-
 COLORREF DeriveBlockBorderColor(COLORREF fillClr, bool isDarkBg, bool isSelected)
 {
 	int r = GetRValue(fillClr);
@@ -93,36 +87,6 @@ COLORREF ResolveSemanticOption(const String& optKey, COLORREF fallback)
 		}
 	}
 	return fallback;
-}
-
-COLORREF GetSemanticAccentColor(DiffConnectMap::DiffSemanticKind kind, bool isDarkBg)
-{
-	switch (kind)
-	{
-	case DiffConnectMap::DiffSemanticKind::Addition:
-		return ResolveSemanticOption(
-			_T("Settings/SemanticAdditionColor"),
-			isDarkBg ? RGB(16, 185, 129) : RGB(5, 150, 105));   // #10B981 / #059669
-	case DiffConnectMap::DiffSemanticKind::Deletion:
-		return ResolveSemanticOption(
-			_T("Settings/SemanticDeletionColor"),
-			isDarkBg ? RGB(244, 63, 94) : RGB(225, 29, 72));    // #F43F5E / #E11D48
-	case DiffConnectMap::DiffSemanticKind::Moved:
-	case DiffConnectMap::DiffSemanticKind::Modification:
-		return ResolveSemanticOption(
-			_T("Settings/SemanticModificationColor"),
-			isDarkBg ? RGB(245, 158, 11) : RGB(217, 119, 6));   // #F59E0B / #D97706
-	default:
-		return isDarkBg ? RGB(148, 163, 184) : RGB(100, 116, 139);
-	}
-}
-
-COLORREF GetFocusRingColor(bool isDarkBg)
-{
-	// WCAG 2.1 SC 1.4.11 >= 3:1 non-text contrast against dark (#0F172A) and light (#FAFAFA) editors.
-	return ResolveSemanticOption(
-		_T("Settings/SemanticFocusColor"),
-		isDarkBg ? RGB(56, 189, 248) : RGB(2, 132, 199));       // #38BDF8 / #0284C7
 }
 
 wchar_t GetSemanticSymbol(DiffConnectMap::DiffSemanticKind kind)
@@ -251,7 +215,7 @@ void DrawRowPairConnectors(
 	const float normalWidth = (std::max)(1.0f, (1.35f * static_cast<float>(dpiX)) / 96.0f);
 	const float activeWidth = (std::max)(1.5f, (2.0f * static_cast<float>(dpiX)) / 96.0f);
 
-	const COLORREF focusClr = GetFocusRingColor(isDark);
+	const COLORREF focusClr = DiffConnectGutter::GetFocusRingColor(isDark);
 	const Gdiplus::Color activeClr(
 		255, GetRValue(focusClr), GetGValue(focusClr), GetBValue(focusClr));
 	Gdiplus::Pen activePen(activeClr, activeWidth);
@@ -336,7 +300,7 @@ void DrawRowPairConnectors(
 		}
 		else
 		{
-			const COLORREF accentClr = GetSemanticAccentColor(kind, isDark);
+			const COLORREF accentClr = DiffConnectGutter::GetSemanticAccentColor(kind, isDark);
 			const BYTE alpha = isDark ? 170 : 180;
 			Gdiplus::Pen semanticPen(
 				Gdiplus::Color(alpha, GetRValue(accentClr), GetGValue(accentClr), GetBValue(accentClr)),
@@ -385,51 +349,40 @@ int GetSemanticSymbolColumnWidth(HWND hWnd)
 	return (std::max)(12, ::MulDiv(16, dpiX, 96));
 }
 
-std::vector<DiffConnectMap::AnchorPair> BuildViewScrollAnchors(
-	CMergeEditView& viewA,
-	CMergeEditView& viewB)
+bool IsColorDark(COLORREF clr)
 {
-	std::vector<DiffConnectMap::AnchorPair> anchors;
-	CMergeDoc* pDoc = viewA.GetDocument();
-	if (pDoc == nullptr)
-		return anchors;
+	const int luma = (GetRValue(clr) * 299 + GetGValue(clr) * 587 + GetBValue(clr) * 114) / 1000;
+	return luma < 128;
+}
 
-	const int diffCount = pDoc->m_diffList.GetSize();
-	anchors.reserve(static_cast<size_t>(diffCount) * 2 + 2);
-	DiffConnectMap::AppendMonotonicAnchor(anchors, 0, 0);
-
-	const int lineCountA = viewA.GetLineCount();
-	const int lineCountB = viewB.GetLineCount();
-	const int totalSubA = viewA.GetSubLineCount();
-	const int totalSubB = viewB.GetSubLineCount();
-
-	auto subAtOrEnd = [](CMergeEditView& v, int line, int lineCount, int totalSub) -> int
+COLORREF GetSemanticAccentColor(DiffConnectMap::DiffSemanticKind kind, bool isDarkBg)
+{
+	switch (kind)
 	{
-		if (line <= 0 || lineCount <= 0)
-			return 0;
-		if (line >= lineCount)
-			return totalSub;
-		return v.GetSubLineIndex(line);
-	};
-
-	for (int i = 0; i < diffCount; ++i)
-	{
-		const DIFFRANGE* pDiff = pDoc->m_diffList.DiffRangeAt(i);
-		if (pDiff == nullptr)
-			continue;
-
-		const int startSubA = subAtOrEnd(viewA, pDiff->dbegin, lineCountA, totalSubA);
-		const int startSubB = subAtOrEnd(viewB, pDiff->dbegin, lineCountB, totalSubB);
-		DiffConnectMap::AppendMonotonicAnchor(anchors, startSubA, startSubB);
-
-		const int afterLine = pDiff->dend + 1;
-		const int endSubA = subAtOrEnd(viewA, afterLine, lineCountA, totalSubA);
-		const int endSubB = subAtOrEnd(viewB, afterLine, lineCountB, totalSubB);
-		DiffConnectMap::AppendMonotonicAnchor(anchors, endSubA, endSubB);
+	case DiffConnectMap::DiffSemanticKind::Addition:
+		return ResolveSemanticOption(
+			_T("Settings/SemanticAdditionColor"),
+			isDarkBg ? RGB(16, 185, 129) : RGB(5, 150, 105));   // #10B981 / #059669
+	case DiffConnectMap::DiffSemanticKind::Deletion:
+		return ResolveSemanticOption(
+			_T("Settings/SemanticDeletionColor"),
+			isDarkBg ? RGB(244, 63, 94) : RGB(225, 29, 72));    // #F43F5E / #E11D48
+	case DiffConnectMap::DiffSemanticKind::Moved:
+	case DiffConnectMap::DiffSemanticKind::Modification:
+		return ResolveSemanticOption(
+			_T("Settings/SemanticModificationColor"),
+			isDarkBg ? RGB(245, 158, 11) : RGB(217, 119, 6));   // #F59E0B / #D97706
+	default:
+		return ::GetSysColor(COLOR_GRAYTEXT);
 	}
+}
 
-	DiffConnectMap::AppendMonotonicAnchor(anchors, totalSubA, totalSubB);
-	return anchors;
+COLORREF GetFocusRingColor(bool isDarkBg)
+{
+	// WCAG 2.1 SC 1.4.11 >= 3:1 non-text contrast against dark (#0F172A) and light (#FAFAFA) editors.
+	return ResolveSemanticOption(
+		_T("Settings/SemanticFocusColor"),
+		isDarkBg ? RGB(56, 189, 248) : RGB(2, 132, 199));       // #38BDF8 / #0284C7
 }
 
 std::vector<DiffConnectMap::VirtualAnchor> BuildGroupVirtualAnchors(
@@ -553,16 +506,16 @@ void DrawConnectorStrip(CDC* pDC, CSplitterWndEx& splitter, const CRect& rect)
 	CBitmap* pOldBmp = memDC.SelectObject(&bmp);
 
 	bool isDark = DarkMode::isEnabled();
-	COLORREF clrChannelBg = isDark ? RGB(30, 41, 59) : RGB(241, 245, 249);
+	COLORREF clrChannelBg = isDark ? DarkMode::getDlgBackgroundColor() : ::GetSysColor(COLOR_3DFACE);
 	if (leftCol >= 0)
 	{
 		auto* pSampleView = dynamic_cast<CMergeEditView*>(splitter.GetPane(0, leftCol));
 		if (pSampleView != nullptr)
 		{
-			isDark = IsColorDark(static_cast<COLORREF>(pSampleView->GetColor(COLORINDEX_WHITESPACE)));
+			const COLORREF editorBg = static_cast<COLORREF>(pSampleView->GetColor(COLORINDEX_WHITESPACE));
+			isDark = IsColorDark(editorBg);
 			const CEColor marginClr = pSampleView->GetColor(COLORINDEX_SELMARGIN);
-			if (marginClr != CLR_NONE)
-				clrChannelBg = static_cast<COLORREF>(marginClr);
+			clrChannelBg = (marginClr != CLR_NONE) ? static_cast<COLORREF>(marginClr) : editorBg;
 		}
 	}
 
