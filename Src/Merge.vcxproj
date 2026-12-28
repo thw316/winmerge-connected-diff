@@ -944,6 +944,7 @@
     </ClCompile>
     <ClCompile Include="7zCommon.cpp" />
     <ClCompile Include="AboutDlg.cpp" />
+    <ClCompile Include="DiffConnectGutter.cpp" />
     <ClCompile Include="ClipboardHistoryMenu.cpp" />
     <ClCompile Include="FileSaveHelper.cpp" />
     <ClCompile Include="BasicFlatStatusBar.cpp" />
@@ -1579,6 +1580,8 @@
     <ClInclude Include="..\Version.h" />
     <ClInclude Include="7zCommon.h" />
     <ClInclude Include="AboutDlg.h" />
+    <ClInclude Include="DiffConnectMap.h" />
+    <ClInclude Include="DiffConnectGutter.h" />
     <ClInclude Include="FileSaveHelper.h" />
     <ClInclude Include="BasicFlatStatusBar.h" />
     <ClInclude Include="ClipboardHistory.h" />

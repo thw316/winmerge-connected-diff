@@ -227,7 +227,7 @@ protected :
     void UpdateCaret ();
     void SetAnchor (const CEPoint & ptNewAnchor);
     int GetTopMarginHeight ();
-    int GetMarginWidth (CDC *pdc = nullptr);
+    virtual int GetMarginWidth (CDC *pdc = nullptr);
     bool IsValidTextPos (const CEPoint &point);
     bool IsValidTextPosX (const CEPoint &point);
     bool IsValidTextPosY (const CEPoint &point);
@@ -400,7 +400,7 @@ protected :
     int GetScreenLines ();
     int GetScreenChars ();
 
-    void RecalcVertScrollBar (bool bPositionOnly = false, bool bRedraw = true);
+    virtual void RecalcVertScrollBar (bool bPositionOnly = false, bool bRedraw = true);
     virtual void RecalcHorzScrollBar (bool bPositionOnly = false, bool bRedraw = true);
 
     //  Scrolling helpers
@@ -489,6 +489,8 @@ protected:
     virtual void GetTopMarginText (const CRect& rect, CString& columnnames, std::vector<int>& nWidths);
     virtual void DrawTopMargin (const CRect & rect);
     virtual void DrawMargin (const CRect & rect, int nLineIndex, int nLineNumber);
+    virtual bool HasDrawOverlay () const { return false; }
+    virtual void OnDrawOverlay (CDC * /*pCacheDC*/, const CRect & /*rcClient*/) {}
 
     inline int GetCharCellCountFromChar(const tchar_t *pch)
     {
@@ -766,7 +768,10 @@ public :
 
     bool GetEnableHideLines () const { return m_bHideLines; }
     void SetEnableHideLines (bool bHideLines);
-    bool GetLineVisible (int nLineIndex) const;
+    virtual bool GetLineVisible (int nLineIndex) const;
+    virtual bool HasCollapsedLines () const { return false; }
+    bool HasVariableSubLines () const { return m_bWordWrap || m_bHideLines || HasCollapsedLines (); }
+    virtual bool ShouldDrawHiddenLineBoundary (int nHiddenLineIndex) const;
 
     //  Default handle to resources
     static HINSTANCE s_hResourceInst;

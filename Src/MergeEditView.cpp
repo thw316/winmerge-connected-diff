@@ -41,6 +41,8 @@
 #include "MergeResultTextBuffer.h"
 #include "MergeDiffNavigation.h"
 #include "MergeConflictNavigation.h"
+#include "DiffConnectMap.h"
+#include "DiffConnectGutter.h"
 
 #ifdef _DEBUG
 #define new DEBUG_NEW
@@ -66,6 +68,7 @@ IMPLEMENT_DYNCREATE(CMergeEditView, CGhostTextView)
 
 CMergeEditView::CMergeEditView()
 : m_bCurrentLineIsDiff(false)
+, m_bConnectDiffBlocks(false)
 , m_nThisPane(0)
 , m_nThisGroup(0)
 , m_bDetailView(false)
@@ -864,6 +867,21 @@ void CMergeEditView::GetLineColors2(int nLineIndex, DWORD ignoreFlags, CEColor &
 
 		if (dwLineFlags & LF_SNP)
 		{
+			if (IsConnectDiffBlocksActive())
+			{
+				if (!GetOptionsMgr()->GetBool(OPT_SYNTAX_HIGHLIGHT))
+				{
+					crBkgnd = GetColor(COLORINDEX_BKGND);
+					crText = GetColor(COLORINDEX_NORMALTEXT);
+					bDrawWhitespace = false;
+				}
+				else
+				{
+					CCrystalEditView::GetLineColors(nLineIndex, crBkgnd,
+						crText, bDrawWhitespace);
+				}
+				return;
+			}
 			if (lineInCurrentDiff)
 			{
 				if (dwLineFlags & LF_GHOST)
@@ -884,6 +902,31 @@ void CMergeEditView::GetLineColors2(int nLineIndex, DWORD ignoreFlags, CEColor &
 		}
 		else if (dwLineFlags & LF_DIFF)
 		{
+			bool useSemanticDeletionFill = false;
+			if (!(dwLineFlags & LF_MOVED) && IsConnectDiffBlocksActive())
+			{
+				CMergeDoc* pDoc = GetDocument();
+				if (pDoc != nullptr)
+				{
+					const int nDiff = pDoc->m_diffList.LineToDiff(nLineIndex);
+					DIFFRANGE diff;
+					if (nDiff >= 0 && pDoc->m_diffList.GetDiff(nDiff, diff))
+					{
+						std::array<bool, 3> paneEmpty = { false, false, false };
+						for (int p = 0; p < pDoc->m_nBuffers && p < 3; ++p)
+							paneEmpty[static_cast<size_t>(p)] = (diff.blank[p] >= 0 && diff.blank[p] <= diff.dbegin);
+						const auto kind = DiffConnectMap::ClassifyPaneDiffKind(
+							pDoc->m_nBuffers,
+							m_nThisPane,
+							false,
+							diff.op == OP_1STONLY,
+							diff.op == OP_3RDONLY,
+							paneEmpty);
+						useSemanticDeletionFill = (kind == DiffConnectMap::DiffSemanticKind::Deletion);
+					}
+				}
+			}
+
 			if (lineInCurrentDiff)
 			{
 				if (dwLineFlags & LF_MOVED)
@@ -893,7 +936,9 @@ void CMergeEditView::GetLineColors2(int nLineIndex, DWORD ignoreFlags, CEColor &
 				}
 				else
 				{
-					crBkgnd = m_cachedColors.clrSelDiff;
+					crBkgnd = (useSemanticDeletionFill && m_cachedColors.clrSelDiffDeleted != CLR_NONE)
+						? m_cachedColors.clrSelDiffDeleted
+						: m_cachedColors.clrSelDiff;
 					crText = m_cachedColors.clrSelDiffText;
 				}
 			
@@ -907,7 +952,9 @@ void CMergeEditView::GetLineColors2(int nLineIndex, DWORD ignoreFlags, CEColor &
 				}
 				else
 				{
-					crBkgnd = m_cachedColors.clrDiff;
+					crBkgnd = (useSemanticDeletionFill && m_cachedColors.clrDiffDeleted != CLR_NONE)
+						? m_cachedColors.clrDiffDeleted
+						: m_cachedColors.clrDiff;
 					crText = m_cachedColors.clrDiffText;
 				}
 			}
@@ -1009,6 +1056,7 @@ void CMergeEditView::UpdateSiblingScrollPos (bool bHorz)
 	CWnd* pWnd = GetFocus();
 	if (!m_bDetailView || (pWnd && pWnd->m_hWnd == this->m_hWnd))
 		UpdateLocationViewPosition(m_nTopSubLine, m_nTopSubLine + GetScreenLines());
+	InvalidateParentConnectorGutter();
 }
 
 /**
@@ -1024,6 +1072,40 @@ void CMergeEditView::OnUpdateSibling (CCrystalTextView * pUpdateSource, bool bHo
 		if (!bHorz)  // changed this so bHorz works right
 		{
 			ASSERT (pSrcView->m_nTopSubLine >= 0);
+
+			if (IsConnectDiffBlocksActive())
+			{
+				CMergeDoc* pDoc = GetDocument();
+				if (pDoc != nullptr)
+				{
+					const auto vAnchors = DiffConnectGutter::BuildGroupVirtualAnchors(*pDoc, pSrcView->m_nThisGroup);
+					const int vTop = DiffConnectMap::PaneTopToVirtualTop(
+						pSrcView->m_nThisPane,
+						pSrcView->GetTopSubLine(),
+						pSrcView->GetScreenLines(),
+						pSrcView->GetSubLineCount(),
+						vAnchors);
+					if (auto* pSplitter = dynamic_cast<CSplitterWndEx*>(GetParentSplitter(this, false)))
+					{
+						const int nRow = (GetDlgCtrlID() - AFX_IDW_PANE_FIRST) / 16;
+						pSplitter->SetVirtualTopSubLine(nRow, vTop);
+					}
+					const int targetTopSub = DiffConnectMap::MapVirtualToPaneTop(
+						vTop,
+						GetScreenLines(),
+						m_nThisPane,
+						GetSubLineCount(),
+						vAnchors);
+					if (targetTopSub != m_nTopSubLine)
+					{
+						ScrollToSubLine(targetTopSub, true, false);
+						UpdateCaret();
+						InvalidateHorzScrollBar();
+					}
+					RecalcVertScrollBar(true);
+					return;
+				}
+			}
 
 			// This ASSERT is wrong: panes have different files and
 			// different linecounts
@@ -1208,6 +1290,7 @@ void CMergeEditView::SelectDiff(int nDiff, bool bScroll /*= true*/, bool bSelect
 	// notify either side, as it will notify the other one
 	pd->ForEachView ([&](auto& pView) { if (pView->m_bDetailView) pView->OnDisplayDiff(nDiff); });
 	pd->OnResultPaneCurrentDiffChanged(nDiff);
+	InvalidateParentConnectorGutter();
 }
 
 void CMergeEditView::DeselectDiffIfCursorNotInCurrentDiff()
@@ -1223,6 +1306,7 @@ void CMergeEditView::DeselectDiffIfCursorNotInCurrentDiff()
 			pd->SetCurrentDiff(-1);
 			Invalidate();
 			pd->UpdateAllViews(this);
+			InvalidateParentConnectorGutter();
 		}
 	}
 }
@@ -2453,6 +2537,7 @@ void CMergeEditView::OnUpdateEditRedo(CCmdUI* pCmdUI)
 void CMergeEditView::OnUpdate(CView* pSender, LPARAM lHint, CObject* pHint)
 {
 	CCrystalEditView::OnUpdate(pSender, lHint, pHint);
+	InvalidateParentConnectorGutter();
 }
 
 /**
@@ -2498,11 +2583,18 @@ void CMergeEditView::ShowDiff(bool bScroll, bool bSelectText)
 				{
 					nLine -= CONTEXT_LINES_ABOVE;
 				}
-				GetGroupView(m_nThisPane)->ScrollToSubLine(nLine);
-				for (int nPane = 0; nPane < pd->m_nBuffers; nPane++)
+				if (GetGroupView(m_nThisPane)->IsConnectDiffBlocksActive())
 				{
-					if (nPane != m_nThisPane)
-						GetGroupView(nPane)->ScrollToSubLine(nLine);
+					GetGroupView(m_nThisPane)->ScrollGroupToApparentLine(ptStart.y, CONTEXT_LINES_ABOVE);
+				}
+				else
+				{
+					GetGroupView(m_nThisPane)->ScrollToSubLine(nLine);
+					for (int nPane = 0; nPane < pd->m_nBuffers; nPane++)
+					{
+						if (nPane != m_nThisPane)
+							GetGroupView(nPane)->ScrollToSubLine(nLine);
+					}
 				}
 			}
 
@@ -3516,6 +3608,7 @@ void CMergeEditView::RefreshOptions()
 		GetDocument()->IsMixedEOL(m_nThisPane));
 
 	Options::DiffColors::Load(GetOptionsMgr(), m_cachedColors);
+	InvalidateParentConnectorGutter();
 }
 
 void CMergeEditView::OnScripts(UINT nID)
@@ -3591,24 +3684,42 @@ void CMergeEditView::GotoLine(UINT nLine, bool bRealLine, int pane, bool bMoveAn
 	ptPos.x = nChar == -1 ? 0 : nChar;
 	ptPos.y = nApparentLine;
 
-	// Scroll line to center of view
-	int nScrollLine = GetSubLineIndex(nApparentLine);
-	nScrollLine -= GetScreenLines() / 2;
-	if (nScrollLine < 0)
-		nScrollLine = 0;
-
-	for (int nPane = 0; nPane < pDoc->m_nBuffers; nPane++)
+	int nGroup = m_bDetailView ? 0 : m_nThisGroup;
+	CMergeEditView* pTargetView = GetDocument()->GetView(nGroup, pane);
+	if (pTargetView != nullptr && pTargetView->IsConnectDiffBlocksActive())
 	{
-		int nGroup = m_bDetailView ? 0 : m_nThisGroup;
-		CMergeEditView* pView = GetDocument()->GetView(nGroup, nPane);
-		pView->ScrollToSubLine(nScrollLine);
-		CEPoint pt = (ptPos.y < pView->GetLineCount()) ? ptPos : CEPoint(ptPos.x, pView->GetLineCount() - 1);
-		pt.x = std::clamp(static_cast<int>(pt.x), 0, pView->GetLineLength(pt.y));
-		pView->SetCursorPos(pt);
-		if (bMoveAnchor || nPane != pane)
-			pView->SetAnchor(pt);
-		pView->SetSelection(pView->GetAnchor(), pt);
-		pView->EnsureVisible(pt);
+		for (int nPane = 0; nPane < pDoc->m_nBuffers; nPane++)
+		{
+			CMergeEditView* pView = GetDocument()->GetView(nGroup, nPane);
+			CEPoint pt = (ptPos.y < pView->GetLineCount()) ? ptPos : CEPoint(ptPos.x, pView->GetLineCount() - 1);
+			pt.x = std::clamp(static_cast<int>(pt.x), 0, pView->GetLineLength(pt.y));
+			pView->SetCursorPos(pt);
+			if (bMoveAnchor || nPane != pane)
+				pView->SetAnchor(pt);
+			pView->SetSelection(pView->GetAnchor(), pt);
+		}
+		pTargetView->ScrollGroupToApparentLine(nApparentLine, pTargetView->GetScreenLines() / 2);
+	}
+	else
+	{
+		// Scroll line to center of view
+		int nScrollLine = GetSubLineIndex(nApparentLine);
+		nScrollLine -= GetScreenLines() / 2;
+		if (nScrollLine < 0)
+			nScrollLine = 0;
+
+		for (int nPane = 0; nPane < pDoc->m_nBuffers; nPane++)
+		{
+			CMergeEditView* pView = GetDocument()->GetView(nGroup, nPane);
+			pView->ScrollToSubLine(nScrollLine);
+			CEPoint pt = (ptPos.y < pView->GetLineCount()) ? ptPos : CEPoint(ptPos.x, pView->GetLineCount() - 1);
+			pt.x = std::clamp(static_cast<int>(pt.x), 0, pView->GetLineLength(pt.y));
+			pView->SetCursorPos(pt);
+			if (bMoveAnchor || nPane != pane)
+				pView->SetAnchor(pt);
+			pView->SetSelection(pView->GetAnchor(), pt);
+			pView->EnsureVisible(pt);
+		}
 	}
 
 	// If goto target is another view - activate another view.
@@ -3910,6 +4021,7 @@ void CMergeEditView::OnSize(UINT nType, int cx, int cy)
 	
 	RecalcVertScrollBar (false, false);
 	RecalcHorzScrollBar (false, false);
+	InvalidateParentConnectorGutter();
 }
 
 /**
@@ -3927,6 +4039,8 @@ void CMergeEditView::OnBeginPrinting(CDC * pDC, CPrintInfo * pInfo)
 		pView->m_bPrintHeader = true;
 		pView->m_bPrintFooter = true;
 		pView->CGhostTextView::OnBeginPrinting(pDC, pInfo);
+		if (pView->m_bConnectDiffBlocks)
+			pView->InvalidateLineCache(0, -1);
 	}
 }
 
@@ -3938,7 +4052,12 @@ void CMergeEditView::OnBeginPrinting(CDC * pDC, CPrintInfo * pInfo)
 void CMergeEditView::OnEndPrinting(CDC * pDC, CPrintInfo * pInfo)
 {
 	for (int pane = 0; pane < GetDocument()->m_nBuffers; pane++)
-		GetDocument()->GetView(m_nThisGroup, pane)->CGhostTextView::OnEndPrinting(pDC, pInfo);
+	{
+		CMergeEditView *pView = GetDocument()->GetView(m_nThisGroup, pane);
+		pView->CGhostTextView::OnEndPrinting(pDC, pInfo);
+		if (pView->m_bConnectDiffBlocks)
+			pView->InvalidateScreenRect(true);
+	}
 
 	GetParentFrame()->PostMessage(WM_TIMER);
 }
@@ -4022,11 +4141,170 @@ bool CMergeEditView::IsInitialized() const
 	return pBuffer->IsInitialized();
 }
 
+void CMergeEditView::SetConnectDiffBlocks(bool bEnable, bool bRefreshView /*= true*/)
+{
+	m_bConnectDiffBlocks = bEnable;
+	if (bRefreshView && m_hWnd != nullptr)
+	{
+		RecalcHorzScrollBar();
+		UpdateCaret();
+		InvalidateScreenRect(true);
+	}
+}
+
+int CMergeEditView::GetMarginWidth(CDC *pdc /*= nullptr*/)
+{
+	int nMarginWidth = CGhostTextView::GetMarginWidth(pdc);
+	if ((pdc == nullptr || !pdc->IsPrinting()) && IsConnectDiffBlocksActive())
+		nMarginWidth += DiffConnectGutter::GetSemanticSymbolColumnWidth(GetSafeHwnd());
+	return nMarginWidth;
+}
+
+bool CMergeEditView::IsConnectDiffBlocksActive() const
+{
+	if (!m_bConnectDiffBlocks || m_bDetailView || m_bPrinting)
+		return false;
+	CSplitterWnd* pSplitter = GetParentSplitter(const_cast<CMergeEditView*>(this), false);
+	if (pSplitter != nullptr && pSplitter->GetColumnCount() <= 1)
+		return false;
+	return true;
+}
+
+void CMergeEditView::SyncGroupToVirtualTop(int vTop)
+{
+	CMergeDoc* pDoc = GetDocument();
+	if (pDoc == nullptr)
+		return;
+
+	const auto vAnchors = DiffConnectGutter::BuildGroupVirtualAnchors(*pDoc, m_nThisGroup);
+	if (vAnchors.empty())
+		return;
+
+	const int effScreen = (std::max)(1, GetScreenLines());
+	const int totalV = vAnchors.back().vSub;
+	const int maxVTop = (std::max)(0, totalV - effScreen);
+	const int clampedVTop = std::clamp(vTop, 0, maxVTop);
+
+	if (auto* pSplitter = dynamic_cast<CSplitterWndEx*>(GetParentSplitter(this, false)))
+	{
+		const int nRow = (GetDlgCtrlID() - AFX_IDW_PANE_FIRST) / 16;
+		pSplitter->SetVirtualTopSubLine(nRow, clampedVTop);
+	}
+
+	for (int nPane = 0; nPane < pDoc->m_nBuffers; ++nPane)
+	{
+		CMergeEditView* pView = GetGroupView(nPane);
+		if (pView == nullptr)
+			continue;
+		const int targetTop = DiffConnectMap::MapVirtualToPaneTop(
+			clampedVTop,
+			pView->GetScreenLines(),
+			nPane,
+			pView->GetSubLineCount(),
+			vAnchors);
+		if (targetTop != pView->m_nTopSubLine)
+		{
+			pView->ScrollToSubLine(targetTop, true, false);
+			pView->UpdateCaret();
+			pView->InvalidateHorzScrollBar();
+		}
+	}
+
+	RecalcVertScrollBar(false, true);
+	UpdateLocationViewPosition(m_nTopSubLine, m_nTopSubLine + GetScreenLines());
+	InvalidateParentConnectorGutter();
+}
+
+void CMergeEditView::ScrollGroupToApparentLine(int apparentLine, int linesAbove)
+{
+	CMergeDoc* pDoc = GetDocument();
+	if (pDoc == nullptr)
+		return;
+	const auto vAnchors = DiffConnectGutter::BuildGroupVirtualAnchors(*pDoc, m_nThisGroup);
+	const int vSub = DiffConnectGutter::ApparentLineToVirtualSub(*pDoc, m_nThisGroup, apparentLine, vAnchors);
+	SyncGroupToVirtualTop((std::max)(0, vSub - linesAbove));
+}
+
+void CMergeEditView::InvalidateParentConnectorGutter()
+{
+	if (!IsConnectDiffBlocksActive() || m_hWnd == nullptr)
+		return;
+	auto* pSplitter = dynamic_cast<CSplitterWndEx*>(GetParentSplitter(this, false));
+	if (pSplitter != nullptr)
+		pSplitter->InvalidateConnectorBars();
+}
+
+bool CMergeEditView::HasCollapsedLines() const
+{
+	return IsConnectDiffBlocksActive();
+}
+
+bool CMergeEditView::GetLineVisible(int nLineIndex) const
+{
+	if (!CCrystalTextView::GetLineVisible(nLineIndex))
+		return false;
+	if (IsConnectDiffBlocksActive() && (GetLineFlags(nLineIndex) & LF_GHOST) != 0)
+		return false;
+	return true;
+}
+
+bool CMergeEditView::HasDrawOverlay() const
+{
+	return IsConnectDiffBlocksActive();
+}
+
+void CMergeEditView::OnDrawOverlay(CDC* pCacheDC, const CRect& rcClient)
+{
+	if (IsConnectDiffBlocksActive())
+		DiffConnectGutter::DrawPaneDiffBorders(pCacheDC, *this, rcClient);
+}
+
+void CMergeEditView::RecalcVertScrollBar(bool bPositionOnly /*= false*/, bool bRedraw /*= true*/)
+{
+	if (IsConnectDiffBlocksActive())
+	{
+		CMergeDoc* pDoc = GetDocument();
+		if (pDoc != nullptr)
+		{
+			const auto vAnchors = DiffConnectGutter::BuildGroupVirtualAnchors(*pDoc, m_nThisGroup);
+			const int totalV = vAnchors.empty() ? GetSubLineCount() : vAnchors.back().vSub;
+			const int effScreen = (std::max)(1, GetScreenLines());
+			int vTop = 0;
+			if (auto* pSplitter = dynamic_cast<CSplitterWndEx*>(GetParentSplitter(this, false)))
+			{
+				const int nRow = (GetDlgCtrlID() - AFX_IDW_PANE_FIRST) / 16;
+				vTop = pSplitter->GetVirtualTopSubLine(nRow);
+			}
+			vTop = std::clamp(vTop, 0, (std::max)(0, totalV - effScreen));
+
+			SCROLLINFO si{ sizeof(si) };
+			if (bPositionOnly)
+			{
+				si.fMask = SIF_POS;
+				si.nPos = vTop;
+			}
+			else
+			{
+				si.fMask = SIF_DISABLENOSCROLL | SIF_PAGE | SIF_POS | SIF_RANGE;
+				si.nMin = 0;
+				si.nMax = (std::max)(0, totalV - 1);
+				si.nPage = effScreen;
+				si.nPos = vTop;
+			}
+			SetScrollInfo(SB_VERT, &si, bRedraw);
+			return;
+		}
+	}
+	CCrystalTextView::RecalcVertScrollBar(bPositionOnly, bRedraw);
+}
+
 /**
  * @brief returns the number of empty lines which are added for synchronizing the line in two/three panes.
  */
 int CMergeEditView::GetEmptySubLines( int nLineIndex )
 {
+	if (IsConnectDiffBlocksActive())
+		return 0;
 	int	nBreaks[3] = {0};
 	int nMaxBreaks = -1;
 	CMergeDoc * pDoc = GetDocument();
@@ -4114,10 +4392,33 @@ bool CMergeEditView::IsDiffVisible(const DIFFRANGE& diff, int nLinesBelow /*=0*/
 	{
 		return false;
 	}
-	else
+
+	if (IsConnectDiffBlocksActive())
 	{
-		return true;
+		const CMergeDoc* pDoc = GetDocument();
+		if (pDoc != nullptr)
+		{
+			for (int nPane = 0; nPane < pDoc->m_nBuffers; ++nPane)
+			{
+				if (nPane == m_nThisPane)
+					continue;
+				CMergeEditView* pSibling = GetGroupView(nPane);
+				if (pSibling == nullptr)
+					continue;
+				const int sibStart = pSibling->GetSubLineIndex(diff.dbegin);
+				const int sibEnd = pSibling->GetSubLineIndex(diff.dend);
+				const int sibHeight = sibEnd - sibStart + pSibling->GetSubLines(diff.dend) + 1;
+				if ((sibStart < pSibling->m_nTopSubLine) ||
+					(sibEnd >= pSibling->m_nTopSubLine + pSibling->GetScreenLines() - nLinesBelow) ||
+					(sibHeight >= pSibling->GetScreenLines()))
+				{
+					return false;
+				}
+			}
+		}
 	}
+
+	return true;
 }
 
 /**
@@ -4421,6 +4722,22 @@ BOOL CMergeEditView::OnMouseWheel(UINT nFlags, short zDelta, CPoint pt)
 		return CView::OnMouseWheel(nFlags, zDelta, pt);
 	}
 
+	if (IsConnectDiffBlocksActive())
+	{
+		int curVTop = 0;
+		if (auto* pSplitter = dynamic_cast<CSplitterWndEx*>(GetParentSplitter(this, false)))
+		{
+			const int nRow = (GetDlgCtrlID() - AFX_IDW_PANE_FIRST) / 16;
+			curVTop = pSplitter->GetVirtualTopSubLine(nRow);
+		}
+		else
+		{
+			curVTop = m_nTopSubLine;
+		}
+		SyncGroupToVirtualTop(curVTop - zDelta / 40);
+		return CView::OnMouseWheel(nFlags, zDelta, pt);
+	}
+
 	return CGhostTextView::OnMouseWheel(nFlags, zDelta, pt);
 }
 
@@ -4596,7 +4913,17 @@ void CMergeEditView::ScrollToSubLine(int nNewTopLine, bool bNoSmoothScroll /*= F
 		if (EnsureInDiff(ptSelStart) || EnsureInDiff(ptSelEnd))
 			SetSelection(ptSelStart, ptSelEnd);
 	}
+	const int prevTopSubLine = m_nTopSubLine;
 	CCrystalTextView::ScrollToSubLine(nNewTopLine, bNoSmoothScroll, bTrackScrollBar);
+	if (m_nTopSubLine != prevTopSubLine && IsConnectDiffBlocksActive())
+	{
+		auto* pSplitter = dynamic_cast<CSplitterWndEx*>(GetParentSplitter(this, false));
+		if (pSplitter != nullptr)
+		{
+			pSplitter->InvalidateConnectorBars();
+			pSplitter->UpdateWindow();
+		}
+	}
 }
 
 void CMergeEditView::SetActivePane()

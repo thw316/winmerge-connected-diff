@@ -121,7 +121,7 @@ void CEditorFilePathBar::Resize()
  * @param [in] leftWidth Left-side control width.
  * @param [in] rightWidth Right-side control width.
  */
-void CEditorFilePathBar::Resize(int widths[])
+void CEditorFilePathBar::Resize(int widths[], int splitterGap /*= 7*/)
 {
 	if (m_hWnd == nullptr)
 		return;
@@ -134,18 +134,28 @@ void CEditorFilePathBar::Resize(int widths[])
 	for (int pane = 0; pane < m_nPanes; pane++)
 	{
 		CRect rcOld;
-		m_Edit[pane].GetClientRect(&rcOld);
-		rc.left = x;
-		rc.right = x + widths[pane] + (pane == 0 ? 5 : 7);
-		x = rc.right;
-		if (rcOld.Width() != rc.Width())
+		m_Edit[pane].GetWindowRect(&rcOld);
+		ScreenToClient(&rcOld);
+		if (splitterGap > 7)
 		{
-			CClientDC dc(this);
-			const int lpx = dc.GetDeviceCaps(LOGPIXELSX);
-			auto pointToPixel = [lpx](int point) { return MulDiv(point, lpx, 72); };
-			const int sw = pointToPixel(RR_SHADOWWIDTH);
-			CRect rc2 = rc;
-			rc2.DeflateRect(sw + sw, sw);
+			rc.left = x;
+			rc.right = x + widths[pane];
+			x = rc.right + splitterGap;
+		}
+		else
+		{
+			rc.left = x;
+			rc.right = x + widths[pane] + (pane == 0 ? 5 : 7);
+			x = rc.right;
+		}
+		CClientDC dc(this);
+		const int lpx = dc.GetDeviceCaps(LOGPIXELSX);
+		auto pointToPixel = [lpx](int point) { return MulDiv(point, lpx, 72); };
+		const int sw = pointToPixel(RR_SHADOWWIDTH);
+		CRect rc2 = rc;
+		rc2.DeflateRect(sw + sw, sw);
+		if (rcOld != rc2)
+		{
 			m_Edit[pane].MoveWindow(&rc2);
 			m_Edit[pane].RefreshDisplayText();
 			resized = true;
