@@ -14,6 +14,7 @@
 #include "HexLocationMap.h"
 
 class CHexMergeDoc;
+class CHexMergeView;
 
 /**
  * @brief Location pane view showing a scaled difference map for binary files.
@@ -39,6 +40,7 @@ protected:
 
 protected:
 	CHexMergeDoc* GetDocument();
+	CHexMergeView* GetReferenceView() const;
 	COLORREF GetBackgroundColor();
 	void DrawBackground(CDC* pDC);
 	void CalculateBars(const CRect& rc);
