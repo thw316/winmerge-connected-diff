@@ -297,8 +297,11 @@ BOOL CMergeEditFrame::OnBarCheck(UINT nID)
 	if (nID == ID_VIEW_DETAIL_BAR && m_wndDetailBar.IsWindowVisible())
 	{
 		UpdateDiffPaneLayout();
-		int nDiff = m_pMergeDoc->GetCurrentDiff();
-		m_pMergeDoc->ForEachView ([nDiff](auto& pView) { if (pView->m_bDetailView) pView->OnDisplayDiff(nDiff); });
+		if (!GetOptionsMgr()->GetBool(OPT_DIFF_PANE_FOLLOW_CURSOR))
+		{
+			int nDiff = m_pMergeDoc->GetCurrentDiff();
+			m_pMergeDoc->ForEachView ([nDiff](auto& pView) { if (pView->m_bDetailView) pView->OnDisplayDiff(nDiff); });
+		}
 	}
 	// The merge result pane's own state follows the bar's visibility, which
 	// is synchronized in OnIdleUpdateCmdUI (the bar can also be closed with
@@ -615,51 +618,66 @@ void CMergeEditFrame::UpdateDiffPaneLayout()
 	}
 
 	const bool bSingleLine = GetOptionsMgr()->GetBool(OPT_DIFF_PANE_SINGLE_LINE);
+	const bool bFollowCursor = GetOptionsMgr()->GetBool(OPT_DIFF_PANE_FOLLOW_CURSOR);
 	auto& detailSplitter = m_pwndDetailMergeEditSplitterView->m_wndSplitter;
 	const DWORD desiredScrollStyle = bSingleLine ? WS_HSCROLL : (WS_HSCROLL | WS_VSCROLL);
-	if (detailSplitter.GetScrollStyle() != desiredScrollStyle)
-		detailSplitter.SetScrollStyle(desiredScrollStyle);
+	const bool bScrollStyleChanged = (detailSplitter.GetScrollStyle() != desiredScrollStyle);
+	const bool bWasSingleLine = (m_wndDetailBar.GetForcedHorzHeight() > 0) || bScrollStyleChanged;
+	const bool bFollowCursorChanged = (m_bLastDiffPaneFollowCursor != bFollowCursor);
+	m_bLastDiffPaneFollowCursor = bFollowCursor;
 
-	if (bSingleLine)
+	// Avoid disturbing existing multi-line Diff Pane layout or scroll state
+	// when neither opt-in feature is active or transitioning off.
+	if (!bSingleLine && !bWasSingleLine && !bFollowCursor && !bFollowCursorChanged)
+		return;
+
+	if (bSingleLine || bWasSingleLine)
 	{
-		int lineH = 16;
-		int topMarginH = 0;
-		if (m_pMergeDoc != nullptr)
+		if (bScrollStyleChanged)
+			detailSplitter.SetScrollStyle(desiredScrollStyle);
+
+		if (bSingleLine)
 		{
-			CMergeEditView* pDetailSample = nullptr;
-			m_pMergeDoc->ForEachView([&pDetailSample](auto& pView) {
-				if (pDetailSample == nullptr && pView->m_bDetailView)
-					pDetailSample = pView;
-			});
-			if (pDetailSample != nullptr && pDetailSample->GetSafeHwnd() != nullptr)
+			int lineH = 16;
+			int topMarginH = 0;
+			if (m_pMergeDoc != nullptr)
 			{
-				const int h = pDetailSample->GetLineHeight();
-				if (h > 0)
-					lineH = h;
-				topMarginH = pDetailSample->GetTopMarginHeight();
+				CMergeEditView* pDetailSample = nullptr;
+				m_pMergeDoc->ForEachView([&pDetailSample](auto& pView) {
+					if (pDetailSample == nullptr && pView->m_bDetailView)
+						pDetailSample = pView;
+				});
+				if (pDetailSample != nullptr && pDetailSample->GetSafeHwnd() != nullptr)
+				{
+					const int h = pDetailSample->GetLineHeight();
+					if (h > 0)
+						lineH = h;
+					topMarginH = pDetailSample->GetTopMarginHeight();
+				}
 			}
+
+			const int nRows = (std::max)(1, detailSplitter.GetRowCount());
+			const int paneH = (std::max)(12, lineH + topMarginH);
+			for (int row = 0; row < nRows; ++row)
+				detailSplitter.SetRowInfo(row, paneH, 1);
+
+			const int splitterClientH = nRows * paneH + detailSplitter.GetVerticalOverheadForRows(nRows);
+			const int barNcH = m_wndDetailBar.GetHorzNonClientHeight();
+			m_wndDetailBar.SetForcedHorzHeight(barNcH + splitterClientH);
+		}
+		else
+		{
+			m_wndDetailBar.SetForcedHorzHeight(0);
 		}
 
-		const int nRows = (std::max)(1, detailSplitter.GetRowCount());
-		const int paneH = (std::max)(12, lineH + topMarginH);
-		for (int row = 0; row < nRows; ++row)
-			detailSplitter.SetRowInfo(row, paneH, 1);
-
-		const int splitterClientH = nRows * paneH + detailSplitter.GetVerticalOverheadForRows(nRows);
-		const int barNcH = m_wndDetailBar.GetHorzNonClientHeight();
-		m_wndDetailBar.SetForcedHorzHeight(barNcH + splitterClientH);
+		RecalcLayout(TRUE);
+		if (!bSingleLine && detailSplitter.GetRowCount() > 1)
+			detailSplitter.EqualizeRows();
+		detailSplitter.RecalcLayout();
 	}
-	else
-	{
-		m_wndDetailBar.SetForcedHorzHeight(0);
-	}
-
-	RecalcLayout(TRUE);
-	detailSplitter.RecalcLayout();
 
 	if (m_pMergeDoc != nullptr)
 	{
-		const bool bFollowCursor = GetOptionsMgr()->GetBool(OPT_DIFF_PANE_FOLLOW_CURSOR);
 		CMergeEditView* pActiveView = m_pMergeDoc->GetActiveMergeView();
 		if (bFollowCursor && pActiveView != nullptr && !pActiveView->m_bDetailView && pActiveView->IsInitialized())
 		{

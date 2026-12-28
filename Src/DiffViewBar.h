@@ -27,6 +27,7 @@ public:
 	void SetFrameHwnd(HWND hwndFrame);
 	void UpdateResources();
 	void SetForcedHorzHeight(int height);
+	int GetForcedHorzHeight() const { return m_nForcedHorzHeight; }
 	int GetHorzNonClientHeight();
 
 // Overrides

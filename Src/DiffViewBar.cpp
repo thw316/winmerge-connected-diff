@@ -128,10 +128,14 @@ void CDiffViewBar::SetForcedHorzHeight(int height)
 int CDiffViewBar::GetHorzNonClientHeight()
 {
 	const DWORD savedStyle = m_dwSCBStyle;
+	const CPoint savedHideBtnOrg = m_biHide.ptOrg;
 	CRect rc(0, 0, 1000, 1000);
-	const UINT dockId = (m_nDockBarID != 0) ? m_nDockBarID : AFX_IDW_DOCKBAR_BOTTOM;
+	const UINT dockId = (m_nDockBarID == AFX_IDW_DOCKBAR_TOP || m_nDockBarID == AFX_IDW_DOCKBAR_BOTTOM)
+		? m_nDockBarID
+		: AFX_IDW_DOCKBAR_BOTTOM;
 	NcCalcClient(&rc, dockId);
 	m_dwSCBStyle = savedStyle;
+	m_biHide.ptOrg = savedHideBtnOrg;
 	return 1000 - rc.Height();
 }
 

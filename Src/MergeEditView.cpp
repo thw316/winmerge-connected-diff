@@ -1060,6 +1060,7 @@ void CMergeEditView::OnDisplayDiff(int nDiff /*=0*/)
 	CMergeDoc *pd = GetDocument();
 	const int prevBegin = m_lineBegin;
 	const int prevEnd = m_lineEnd;
+	const bool bSingleLine = GetOptionsMgr()->GetBool(OPT_DIFF_PANE_SINGLE_LINE);
 	if (nDiff < 0 || nDiff >= pd->m_diffList.GetSize())
 	{
 		newlineBegin = 0;
@@ -1072,7 +1073,7 @@ void CMergeEditView::OnDisplayDiff(int nDiff /*=0*/)
 
 		newlineBegin = curDiff.dbegin;
 		ASSERT (newlineBegin >= 0);
-		newlineEnd = GetOptionsMgr()->GetBool(OPT_DIFF_PANE_SINGLE_LINE)
+		newlineEnd = bSingleLine
 			? newlineBegin
 			: curDiff.dend;
 	}
@@ -1091,16 +1092,30 @@ void CMergeEditView::OnDisplayDiff(int nDiff /*=0*/)
 		return;
 
 	// scroll to the first line of the diff
-	vector<WordDiff> worddiffs;
-	if (GetOptionsMgr()->GetBool(OPT_SCROLL_TO_FIRST_INLINE_DIFF) && nDiff >= 0 && nDiff < pd->m_diffList.GetSize())
+	CEPoint pt{ 0, m_lineBegin };
+	if (GetOptionsMgr()->GetBool(OPT_SCROLL_TO_FIRST_INLINE_DIFF) &&
+		nDiff >= 0 && nDiff < pd->m_diffList.GetSize() &&
+		!pd->IsEditedAfterRescan(-1))
 	{
-		worddiffs = GetOptionsMgr()->GetBool(OPT_DIFF_PANE_SINGLE_LINE)
-			? pd->GetWordDiffArray(m_lineBegin)
-			: pd->GetWordDiffArrayInDiffBlock(nDiff);
+		if (bSingleLine)
+		{
+			const int lineLen = GetLineLength(m_lineBegin);
+			for (const auto& wd : pd->GetWordDiffArray(m_lineBegin))
+			{
+				if (wd.beginline[m_nThisPane] == m_lineBegin && wd.begin[m_nThisPane] > 0)
+				{
+					pt.x = (std::min)(wd.begin[m_nThisPane], lineLen);
+					break;
+				}
+			}
+		}
+		else
+		{
+			const vector<WordDiff> worddiffs = pd->GetWordDiffArrayInDiffBlock(nDiff);
+			if (!worddiffs.empty())
+				pt = CEPoint{ worddiffs[0].begin[m_nThisPane], worddiffs[0].beginline[m_nThisPane] };
+		}
 	}
-	CEPoint pt = worddiffs.size() > 0 ?
-		CEPoint{ worddiffs[0].begin[m_nThisPane], worddiffs[0].beginline[m_nThisPane] } : 
-		CEPoint{ 0, m_lineBegin };
 	ScrollToLine(m_lineBegin);
 	if (pt.x > 0)
 		EnsureVisible(pt);
@@ -1137,11 +1152,21 @@ void CMergeEditView::OnDisplayLine(int nLine)
 		return;
 
 	ScrollToLine(m_lineBegin);
-	if (GetOptionsMgr()->GetBool(OPT_SCROLL_TO_FIRST_INLINE_DIFF) && pd != nullptr)
+	if (GetOptionsMgr()->GetBool(OPT_SCROLL_TO_FIRST_INLINE_DIFF) &&
+		pd != nullptr && !pd->IsEditedAfterRescan(-1))
 	{
-		const std::vector<WordDiff> worddiffs = pd->GetWordDiffArray(m_lineBegin);
-		if (!worddiffs.empty() && worddiffs[0].begin[m_nThisPane] > 0)
-			EnsureVisible(CEPoint{ worddiffs[0].begin[m_nThisPane], m_lineBegin });
+		const int lineLen = GetLineLength(m_lineBegin);
+		int firstDiffCol = 0;
+		for (const auto& wd : pd->GetWordDiffArray(m_lineBegin))
+		{
+			if (wd.beginline[m_nThisPane] == m_lineBegin && wd.begin[m_nThisPane] > 0)
+			{
+				firstDiffCol = (std::min)(wd.begin[m_nThisPane], lineLen);
+				break;
+			}
+		}
+		if (firstDiffCol > 0)
+			EnsureVisible(CEPoint{ firstDiffCol, m_lineBegin });
 		else
 			ScrollToChar(0);
 	}

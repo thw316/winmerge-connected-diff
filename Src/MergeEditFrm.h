@@ -92,6 +92,7 @@ private:
 private:
 	void UpdateHeaderSizes();
 	CMergeDoc * m_pMergeDoc;
+	bool m_bLastDiffPaneFollowCursor = false;
 
 	//{{AFX_MSG(CMergeEditFrame)
 	afx_msg int OnCreate(LPCREATESTRUCT lpCreateStruct);
