@@ -126,12 +126,16 @@ cmd /c BuildArc.cmd x64
 - Missing `Setup.exe` / `WinMerge32BitPluginProxy.exe` copy notices are
   non-fatal when only building the x64 portable zip.
 
-## Step 5: Ensure Portable Config (`winmerge.ini`)
+## Step 5: Sync ColorSchemes and Ensure Portable Config (`winmerge.ini`)
 
-Create `winmerge.ini` next to `WinMergeU.exe` **only if it does not already
+Sync repository `ColorSchemes\*.ini` into `Build\x64\Release\ColorSchemes\` so
+first-run automatic color scheme import always finds the latest `.ini` files,
+and create `winmerge.ini` next to `WinMergeU.exe` **only if it does not already
 exist** (do not overwrite existing test settings):
 
 ```powershell
+New-Item -ItemType Directory -Force -Path Build\x64\Release\ColorSchemes | Out-Null
+Copy-Item ColorSchemes\*.ini Build\x64\Release\ColorSchemes\ -Force
 if (-not (Test-Path Build\x64\Release\winmerge.ini)) {
   New-Item -ItemType File -Path Build\x64\Release\winmerge.ini | Out-Null
 }
