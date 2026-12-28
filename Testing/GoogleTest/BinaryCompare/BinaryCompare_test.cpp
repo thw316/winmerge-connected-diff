@@ -3,6 +3,7 @@
 #include "DiffContext.h"
 #include "PathContext.h"
 #include "CompareEngines/BinaryCompare.h"
+#include "HexLocationMap.h"
 #include "DiffWrapper.h"
 #include <fstream>
 
@@ -411,6 +412,103 @@ namespace
 		di.diffFileInfo[2].size = 1;
 		bc3.CompareFiles(di);
 		EXPECT_EQ(int(DIFFCODE::FILE|DIFFCODE::CMPERR), di.diffcode.diffcode & (DIFFCODE::TYPEFLAGS | DIFFCODE::COMPAREFLAGS | DIFFCODE::COMPAREFLAGS3WAY));
+	}
+
+	TEST(HexLocationMapTest, EmptyAndIdenticalBuffers)
+	{
+		HexLocationMap::BufferSlice empty[3] = {};
+		std::vector<HexLocationMap::DiffSpan> spans[3];
+		auto m0 = HexLocationMap::ComputeMetrics(0, 16, 400, 5, 4.0);
+		EXPECT_EQ(0u, m0.totalLines);
+		EXPECT_EQ(0, m0.barHeight);
+		HexLocationMap::BuildDiffSpans(empty, 2, m0, 5, spans);
+		EXPECT_TRUE(spans[0].empty());
+		EXPECT_TRUE(spans[1].empty());
+
+		std::vector<uint8_t> a(1024, 0x5A);
+		std::vector<uint8_t> b(1024, 0x5A);
+		HexLocationMap::BufferSlice slices[3] = { { a.data(), a.size() }, { b.data(), b.size() }, {} };
+		auto m1 = HexLocationMap::ComputeMetrics(1024, 16, 400, 5, 4.0);
+		EXPECT_EQ(64u, m1.totalLines);
+		HexLocationMap::BuildDiffSpans(slices, 2, m1, 5, spans);
+		EXPECT_TRUE(spans[0].empty());
+		EXPECT_TRUE(spans[1].empty());
+	}
+
+	TEST(HexLocationMapTest, DetectsSingleByteDiffsInLargeBuffer)
+	{
+		std::vector<uint8_t> a(65536, 0x00);
+		std::vector<uint8_t> b(65536, 0x00);
+		// Single-byte diffs near top, middle, and bottom
+		b[0x10] = 0xFF;
+		b[0x8000] = 0xAA;
+		b[0xFFF0] = 0x55;
+
+		HexLocationMap::BufferSlice slices[3] = { { a.data(), a.size() }, { b.data(), b.size() }, {} };
+		std::vector<HexLocationMap::DiffSpan> spans[3];
+		auto m = HexLocationMap::ComputeMetrics(a.size(), 16, 410, 5, 4.0);
+		EXPECT_EQ(4096u, m.totalLines);
+		EXPECT_EQ(400, m.barHeight);
+		HexLocationMap::BuildDiffSpans(slices, 2, m, 5, spans);
+
+		EXPECT_EQ(3u, spans[0].size());
+		EXPECT_EQ(3u, spans[1].size());
+		for (size_t i = 0; i < spans[0].size(); ++i)
+		{
+			EXPECT_EQ(HexLocationMap::DiffKind::Diff, spans[0][i].kind);
+			EXPECT_EQ(HexLocationMap::DiffKind::Diff, spans[1][i].kind);
+			EXPECT_LT(spans[0][i].topY, spans[0][i].bottomY);
+		}
+		// Top diff near y=5, middle near y=205, bottom near y=404
+		EXPECT_LE(spans[0][0].topY, 6);
+		EXPECT_GE(spans[0][1].topY, 200);
+		EXPECT_LE(spans[0][1].bottomY, 210);
+		EXPECT_GE(spans[0][2].bottomY, 404);
+	}
+
+	TEST(HexLocationMapTest, UnequalLengthsMarkMissingOnShorterSide)
+	{
+		std::vector<uint8_t> shorter(256, 0x11);
+		std::vector<uint8_t> longer(512, 0x11);
+		HexLocationMap::BufferSlice slices[3] = { { shorter.data(), shorter.size() }, { longer.data(), longer.size() }, {} };
+		std::vector<HexLocationMap::DiffSpan> spans[3];
+		auto m = HexLocationMap::ComputeMetrics(512, 16, 400, 5, 4.0);
+		EXPECT_EQ(32u, m.totalLines);
+		// Capped at MAX_LINEPIX = 4.0 => 32 * 4 = 128 px
+		EXPECT_EQ(128, m.barHeight);
+		HexLocationMap::BuildDiffSpans(slices, 2, m, 5, spans);
+
+		ASSERT_EQ(1u, spans[0].size());
+		ASSERT_EQ(1u, spans[1].size());
+		EXPECT_EQ(HexLocationMap::DiffKind::Missing, spans[0][0].kind);
+		EXPECT_EQ(HexLocationMap::DiffKind::Diff, spans[1][0].kind);
+		EXPECT_EQ(5 + 64, spans[0][0].topY);
+		EXPECT_EQ(5 + 128, spans[0][0].bottomY);
+	}
+
+	TEST(HexLocationMapTest, ThreeWayDiffsFollowMiddleSiblingSemantics)
+	{
+		std::vector<uint8_t> left(512, 0x00);
+		std::vector<uint8_t> mid(512, 0x00);
+		std::vector<uint8_t> right(512, 0x00);
+		// Left-only diff in first quarter
+		left[0x10] = 0x01;
+		// Right-only diff in last quarter
+		right[0x1F0] = 0x02;
+
+		HexLocationMap::BufferSlice slices[3] = {
+			{ left.data(), left.size() },
+			{ mid.data(), mid.size() },
+			{ right.data(), right.size() }
+		};
+		std::vector<HexLocationMap::DiffSpan> spans[3];
+		auto m = HexLocationMap::ComputeMetrics(512, 16, 400, 5, 4.0);
+		HexLocationMap::BuildDiffSpans(slices, 3, m, 5, spans);
+
+		// Left has 1 diff (top), Right has 1 diff (bottom), Middle sees both
+		EXPECT_EQ(1u, spans[0].size());
+		EXPECT_EQ(2u, spans[1].size());
+		EXPECT_EQ(1u, spans[2].size());
 	}
 
 }  // namespace

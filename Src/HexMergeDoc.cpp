@@ -17,6 +17,7 @@
 #include "UnicodeString.h"
 #include "HexMergeFrm.h"
 #include "HexMergeView.h"
+#include "HexLocationView.h"
 #include "IDirDoc.h"
 #include "OptionsDef.h"
 #include "SaveClosingDlg.h"
@@ -110,6 +111,7 @@ CHexMergeDoc::CHexMergeDoc()
 , m_nBuffers(m_nBuffersTemp)
 , m_documentType(m_documentTypeTemp)
 , m_pView{}
+, m_pLocationView(nullptr)
 , m_nBufferType{BUFFERTYPE::NORMAL, BUFFERTYPE::NORMAL, BUFFERTYPE::NORMAL}
 {
 	m_filePaths.SetSize(m_nBuffers);
@@ -163,7 +165,14 @@ int CHexMergeDoc::UpdateLastCompareResult()
 	}
 	GetParentFrame()->SetLastCompareResult(bDiff);
 	m_hasDiff = bDiff;
+	UpdateLocationView();
 	return bDiff ? 1 : 0;
+}
+
+void CHexMergeDoc::UpdateLocationView()
+{
+	if (m_pLocationView != nullptr)
+		m_pLocationView->ForceRecalculate();
 }
 
 /**
@@ -527,6 +536,7 @@ bool CHexMergeDoc::ChangeFile(int nBuffer, const String& path, const String& des
 	m_pView[nBuffer]->ClearUndoRecords();
 	LoadOneFile(nBuffer, path.c_str(), m_pView[nBuffer]->GetReadOnly(), description);
 	UpdateHeaderPath(nBuffer);
+	UpdateLastCompareResult();
 	return true;
 }
 
@@ -629,6 +639,7 @@ void CHexMergeDoc::RefreshOptions()
 		Customize(pif);
 		pif->resize_window();
 	}
+	UpdateLocationView();
 }
 
 /**
@@ -713,7 +724,10 @@ void CHexMergeDoc::OnCopyX2Y(UINT nID)
 {
 	auto [srcPane, dstPane] = CMergeFrameCommon::MenuIDtoXY(nID, GetActiveMergeView()->m_nThisPane, m_nBuffers);
 	if (srcPane >= 0 && dstPane >= 0)
+	{
 		CHexMergeView::CopySel(m_pView[srcPane], m_pView[dstPane]);
+		UpdateLocationView();
+	}
 }
 
 void CHexMergeDoc::OnUpdateX2Y(CCmdUI* pCmdUI)
@@ -825,6 +839,7 @@ void CHexMergeDoc::OnAllRight()
 
 	auto [srcPane, dstPane] = CMergeFrameCommon::MenuIDtoXY(ID_ALL_RIGHT, GetActiveMergeView()->m_nThisPane, m_nBuffers);
 	CHexMergeView::CopyAll(m_pView[srcPane], m_pView[dstPane]);
+	UpdateLocationView();
 }
 
 /**
@@ -853,6 +868,7 @@ void CHexMergeDoc::OnAllLeft()
 
 	auto [srcPane, dstPane] = CMergeFrameCommon::MenuIDtoXY(ID_ALL_LEFT, GetActiveMergeView()->m_nThisPane, m_nBuffers);
 	CHexMergeView::CopyAll(m_pView[srcPane], m_pView[dstPane]);
+	UpdateLocationView();
 }
 
 /**
@@ -873,6 +889,7 @@ void CHexMergeDoc::OnViewZoomIn()
 {
 	for (int pane = 0; pane < m_nBuffers; pane++)
 		m_pView[pane]->ZoomText(1);
+	UpdateLocationView();
 }
 
 /**
@@ -882,6 +899,7 @@ void CHexMergeDoc::OnViewZoomOut()
 {
 	for (int pane = 0; pane < m_nBuffers; pane++)
 		m_pView[pane]->ZoomText(-1);
+	UpdateLocationView();
 }
 
 /**
@@ -891,6 +909,7 @@ void CHexMergeDoc::OnViewZoomNormal()
 {
 	for (int pane = 0; pane < m_nBuffers; pane++)
 		m_pView[pane]->ZoomText(0);
+	UpdateLocationView();
 }
 
 void CHexMergeDoc::OnRefresh()

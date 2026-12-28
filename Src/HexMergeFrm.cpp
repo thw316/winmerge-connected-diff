@@ -15,6 +15,8 @@
 #include "HexMergeFrm.h"
 #include "HexMergeDoc.h"
 #include "HexMergeView.h"
+#include "HexLocationView.h"
+#include "FrameWndHelper.h"
 #include "OptionsDef.h"
 #include "OptionsMgr.h"
 #include "SplitterPositions.h"
@@ -35,6 +37,7 @@ BEGIN_MESSAGE_MAP(CHexMergeFrame, CMergeFrameCommon)
 	ON_WM_CREATE()
 	ON_WM_CLOSE()
 	ON_WM_SIZE()
+	ON_WM_TIMER()
 	ON_MESSAGE_VOID(WM_IDLEUPDATECMDUI, OnIdleUpdateCmdUI)
 	ON_MESSAGE(MSG_STORE_PANESIZES, OnStorePaneSizes)
 	// [View] menu
@@ -42,8 +45,8 @@ BEGIN_MESSAGE_MAP(CHexMergeFrame, CMergeFrameCommon)
 	ON_UPDATE_COMMAND_UI(ID_VIEW_SPLITVERTICALLY, OnUpdateViewSplitVertically)
 	//ON_UPDATE_COMMAND_UI(ID_VIEW_DETAIL_BAR, OnUpdateControlBarMenu)
 	//ON_COMMAND_EX(ID_VIEW_DETAIL_BAR, OnBarCheck)
-	//ON_UPDATE_COMMAND_UI(ID_VIEW_LOCATION_BAR, OnUpdateControlBarMenu)
-	//ON_COMMAND_EX(ID_VIEW_LOCATION_BAR, OnBarCheck)
+	ON_UPDATE_COMMAND_UI(ID_VIEW_LOCATION_BAR, OnUpdateControlBarMenu)
+	ON_COMMAND_EX(ID_VIEW_LOCATION_BAR, OnBarCheck)
 	// [Window] menu
 	ON_COMMAND(ID_WINDOW_PRESERVE_SPLITTER_RATIOS, OnWindowPreserveSplitterPosition)
 	ON_UPDATE_COMMAND_UI(ID_WINDOW_PRESERVE_SPLITTER_RATIOS, OnUpdateWindowPreserveSplitterPosition)
@@ -66,9 +69,15 @@ enum
 /////////////////////////////////////////////////////////////////////////////
 // CHexMergeFrame construction/destruction
 
+static constexpr UINT_PTR IDT_SAVEPOSITION = 1;
+
 CHexMergeFrame::CHexMergeFrame()
 	: CMergeFrameCommon(IDI_EQUALBINARY, IDI_BINARYDIFF)
+	, m_pLocationView(nullptr)
 	, m_HScrollInfo{}, m_VScrollInfo{}
+	, m_nLastSplitterLeft(-1)
+	, m_nLastSplitterRight(-1)
+	, m_nLastFrameBottom(-1)
 {
 	m_pMergeDoc = 0;
 }
@@ -123,40 +132,23 @@ BOOL CHexMergeFrame::OnCreateClient( LPCREATESTRUCT /*lpcs*/,
 	m_wndSplitter.ResizablePanes(true);
 	m_wndSplitter.AutoResizePanes(GetOptionsMgr()->GetBool(OPT_RESIZE_PANES));
 
-	// Merge frame has a header bar at top
-	if (!m_wndFilePathBar.Create(this))
+	// Merge frame also has a dockable location pane bar at the very left
+	String sCaption = _("Location Pane");
+	if (!m_wndLocationBar.Create(this, sCaption.c_str(), WS_CHILD | WS_VISIBLE, ID_VIEW_LOCATION_BAR))
 	{
-		TRACE0("Failed to create dialog bar\n");
-		return FALSE;      // fail to create
+		TRACE0("Failed to create LocationBar\n");
+		return FALSE;
 	}
 
-	m_wndFilePathBar.SetPaneCount(m_pMergeDoc->m_nBuffers);
-	m_wndFilePathBar.SetOnSetFocusCallback([&](int pane) {
-		SetActivePane(pane);
-	});
-	m_wndFilePathBar.SetOnCaptionChangedCallback([this](int pane, const String& sText) {
-		m_pMergeDoc->SetDescription(pane ,sText);
-		m_pMergeDoc->UpdateHeaderPath(pane);
-		GetView(pane)->SetFocus();
-	});
-	m_wndFilePathBar.SetOnFileSelectedCallback([this](int pane, const String& sFilepath, const String& sDescription) {
-		if (m_pMergeDoc->ChangeFile(pane, sFilepath, sDescription))
-		{
-			GetView(pane)->SetFocus();
-			// Only add to MRU if description is empty (i.e., not from clipboard history)
-			if (sDescription.empty())
-				MruHelper::addToMru(pane, sFilepath);
-		}
-	});
-	m_wndFilePathBar.SetOnFileSaveCallback([&](int pane) {
-		const int id = (m_pMergeDoc->m_nBuffers < 3 && pane == 1) ? ID_FILE_SAVE_RIGHT : ID_FILE_SAVE_LEFT + pane;
-		PostMessage(WM_COMMAND, id);
-	});
-	m_wndFilePathBar.SetDefaultHistoryCallbacks();
-
-	// Set filename bars inactive so colors get initialized
-	for (nPane = 0; nPane < m_pMergeDoc->m_nBuffers; nPane++)
-		m_wndFilePathBar.SetActive(nPane, false);
+	m_pLocationView = new CHexLocationView;
+	DWORD dwStyle = AFX_WS_DEFAULT_VIEW & ~WS_BORDER;
+	if (!m_pLocationView->Create(nullptr, nullptr, dwStyle, CRect(0, 0, 40, 100), &m_wndLocationBar, 152, pContext))
+	{
+		TRACE0("Failed to create CHexLocationView\n");
+		delete m_pLocationView;
+		m_pLocationView = nullptr;
+		return FALSE;
+	}
 
 	CHexMergeView *pView[3];
 	for (nPane = 0; nPane < m_pMergeDoc->m_nBuffers; nPane++)
@@ -195,12 +187,77 @@ BOOL CHexMergeFrame::OnCreateClient( LPCREATESTRUCT /*lpcs*/,
 	// tell merge doc about these views
 	m_pMergeDoc = dynamic_cast<CHexMergeDoc *>(pContext->m_pCurrentDoc);
 	m_pMergeDoc->SetMergeViews(pView);
+	m_pMergeDoc->SetLocationView(m_pLocationView);
 	m_pMergeDoc->RefreshOptions();
+
+	m_pLocationView->SetFrameHwnd(GetSafeHwnd());
+	m_wndLocationBar.SetFrameHwnd(GetSafeHwnd());
 
 	// Load splitter positions
 	LoadOptions();
 
 	return TRUE;
+}
+
+int CHexMergeFrame::OnCreate(LPCREATESTRUCT lpCreateStruct)
+{
+	if (CMergeFrameCommon::OnCreate(lpCreateStruct) == -1)
+		return -1;
+
+	EnableDocking(CBRS_ALIGN_TOP | CBRS_ALIGN_BOTTOM | CBRS_ALIGN_LEFT | CBRS_ALIGN_RIGHT);
+
+	FrameWndHelper::RemoveBarBorder(this);
+
+	// Merge frame has a header bar at top (created after EnableDocking so left dockbar spans full height)
+	if (!m_wndFilePathBar.Create(this))
+	{
+		TRACE0("Failed to create dialog bar\n");
+		return -1;
+	}
+
+	m_wndFilePathBar.SetPaneCount(m_pMergeDoc->m_nBuffers);
+	m_wndFilePathBar.SetOnSetFocusCallback([&](int pane) {
+		SetActivePane(pane);
+	});
+	m_wndFilePathBar.SetOnCaptionChangedCallback([this](int pane, const String& sText) {
+		m_pMergeDoc->SetDescription(pane, sText);
+		m_pMergeDoc->UpdateHeaderPath(pane);
+		GetView(pane)->SetFocus();
+	});
+	m_wndFilePathBar.SetOnFileSelectedCallback([this](int pane, const String& sFilepath, const String& sDescription) {
+		if (m_pMergeDoc->ChangeFile(pane, sFilepath, sDescription))
+		{
+			GetView(pane)->SetFocus();
+			// Only add to MRU if description is empty (i.e., not from clipboard history)
+			if (sDescription.empty())
+				MruHelper::addToMru(pane, sFilepath);
+		}
+	});
+	m_wndFilePathBar.SetOnFileSaveCallback([&](int pane) {
+		const int id = (m_pMergeDoc->m_nBuffers < 3 && pane == 1) ? ID_FILE_SAVE_RIGHT : ID_FILE_SAVE_LEFT + pane;
+		PostMessage(WM_COMMAND, id);
+	});
+	m_wndFilePathBar.SetDefaultHistoryCallbacks();
+
+	// Set filename bars inactive so colors get initialized
+	for (int nPane = 0; nPane < m_pMergeDoc->m_nBuffers; nPane++)
+		m_wndFilePathBar.SetActive(nPane, false);
+
+	// Dock location pane at the very left
+	m_wndLocationBar.SetBarStyle(m_wndLocationBar.GetBarStyle() |
+		CBRS_SIZE_DYNAMIC | CBRS_ALIGN_LEFT);
+	m_wndLocationBar.EnableDocking(CBRS_ALIGN_LEFT | CBRS_ALIGN_RIGHT);
+	CRect rc{ 0, 0, 0, 0 };
+	DockControlBar(&m_wndLocationBar, AFX_IDW_DOCKBAR_LEFT, &rc);
+
+	// Load docking positions and sizes for HexMergeFrame
+	CDockState dockState;
+	dockState.LoadState(_T("Settings-HexMergeFrame"));
+	if (FrameWndHelper::EnsureValidDockState(this, dockState))
+		SetDockState(dockState);
+	m_wndLocationBar.LoadState(_T("Settings-HexMergeFrame"));
+
+	return 0;
 }
 
 /////////////////////////////////////////////////////////////////////////////
@@ -234,6 +291,11 @@ BOOL CHexMergeFrame::DestroyWindow()
  */
 void CHexMergeFrame::SavePosition()
 {
+	CDockState dockState;
+	GetDockState(dockState);
+	dockState.SaveState(_T("Settings-HexMergeFrame"));
+	m_wndLocationBar.SaveState(_T("Settings-HexMergeFrame"));
+
 	// Save splitter positions
 	SaveOptions();
 }
@@ -286,16 +348,19 @@ void CHexMergeFrame::UpdateHeaderSizes()
 {
 	if (!m_wndSplitter.m_hWnd || !m_wndFilePathBar.m_hWnd)
 		return;
-	CRect rcFrame;
+	CRect rcFrame, rcSplitter;
 	GetClientRect(&rcFrame);
-	int w[3],wmin;
+	m_wndSplitter.GetWindowRect(&rcSplitter);
+	ScreenToClient(&rcSplitter);
+
+	int w[3], wmin;
 	int nPaneCount = m_wndSplitter.GetColumnCount();
 	if (nPaneCount > 1)
 	{
 		for (int pane = 0; pane < nPaneCount; pane++)
 		{
 			m_wndSplitter.GetColumnInfo(pane, w[pane], wmin);
-			if (w[pane]<1) w[pane]=1; // Perry 2003-01-22 (I don't know why this happens)
+			if (w[pane] < 1) w[pane] = 1; // Perry 2003-01-22 (I don't know why this happens)
 		}
 	}
 	else
@@ -303,26 +368,33 @@ void CHexMergeFrame::UpdateHeaderSizes()
 		nPaneCount = m_wndSplitter.GetRowCount();
 		for (int pane = 0; pane < nPaneCount; pane++)
 		{
-			w[pane] = rcFrame.Width() / nPaneCount;
-			if (w[pane]<1) w[pane]=1; // Perry 2003-01-22 (I don't know why this happens)
+			w[pane] = rcSplitter.Width() / nPaneCount;
+			if (w[pane] < 1) w[pane] = 1; // Perry 2003-01-22 (I don't know why this happens)
 		}
 	}
-	
-	if (!std::equal(m_nLastSplitPos, m_nLastSplitPos + nPaneCount, w))
+
+	if (!std::equal(m_nLastSplitPos, m_nLastSplitPos + nPaneCount, w) ||
+		m_nLastSplitterLeft != rcSplitter.left ||
+		m_nLastSplitterRight != rcSplitter.right ||
+		m_nLastFrameBottom != rcFrame.bottom)
 	{
 		std::copy_n(w, nPaneCount, m_nLastSplitPos);
+		m_nLastSplitterLeft = rcSplitter.left;
+		m_nLastSplitterRight = rcSplitter.right;
+		m_nLastFrameBottom = rcFrame.bottom;
 
 		// resize controls in header dialog bar
 		m_wndFilePathBar.Resize(w);
 		RECT rc = rcFrame;
 		rc.top = rc.bottom - m_rectBorder.bottom;
-		rc.right = 0;
+		rc.left = rcSplitter.left;
+		rc.right = rcSplitter.left;
 		for (int pane = 0; pane < nPaneCount; pane++)
 		{
 			if (pane < nPaneCount - 1)
 				rc.right += w[pane] + 6;
 			else
-				rc.right = rcFrame.right;
+				rc.right = rcSplitter.right;
 			m_wndStatusBar[pane].MoveWindow(&rc);
 			rc.left = rc.right;
 		}
@@ -452,6 +524,9 @@ void CHexMergeFrame::OnIdleUpdateCmdUI()
 		}
 		if (nColumns > 0)
 			m_wndSplitter.GetScrollBarCtrl(pView[nColumns - 1], SB_VERT)->SetScrollInfo(&si);
+
+		if (m_pLocationView != nullptr)
+			m_pLocationView->SyncState();
 	}
 	CMDIChildWnd::OnIdleUpdateCmdUI();
 }
@@ -461,6 +536,7 @@ void CHexMergeFrame::OnIdleUpdateCmdUI()
  */
 void CHexMergeFrame::UpdateResources()
 {
+	m_wndLocationBar.UpdateResources();
 }
 
 /**
@@ -468,8 +544,19 @@ void CHexMergeFrame::UpdateResources()
  */
 LRESULT CHexMergeFrame::OnStorePaneSizes(WPARAM wParam, LPARAM lParam)
 {
-	SavePosition();
+	KillTimer(IDT_SAVEPOSITION);
+	SetTimer(IDT_SAVEPOSITION, 300, nullptr);
 	return 0;
+}
+
+void CHexMergeFrame::OnTimer(UINT_PTR nIDEvent)
+{
+	if (nIDEvent == IDT_SAVEPOSITION)
+	{
+		KillTimer(IDT_SAVEPOSITION);
+		SavePosition();
+	}
+	CMergeFrameCommon::OnTimer(nIDEvent);
 }
 
 /**
