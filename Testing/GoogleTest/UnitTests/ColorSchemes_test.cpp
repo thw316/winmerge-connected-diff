@@ -110,6 +110,20 @@ namespace
 		TFile(legacyIni).remove();
 	}
 
+	TEST(ColorSchemesTest, ImportColorSchemeMissingFilePreservesExistingColors)
+	{
+		CRegOptionsMgr mgr(_T("Thingamahoochie\\WinMerge\\UnitTestingColorSchemes"));
+		mgr.SetSerializing(false);
+		Options::DiffColors::Init(&mgr);
+		mgr.SaveOption(OPT_CLR_SEMANTIC_FOCUS, static_cast<int>(0xf8bd38u));
+
+		const String missingIni = paths::ConcatPath(env::GetTemporaryPath(), _T("wm_colorscheme_does_not_exist_test.ini"));
+		EXPECT_EQ(COption::OPT_NOTFOUND, ColorSchemes::ImportColorScheme(&mgr, missingIni));
+		EXPECT_EQ(0xf8bd38u, static_cast<uint32_t>(mgr.GetInt(OPT_CLR_SEMANTIC_FOCUS)));
+		EXPECT_EQ(COption::OPT_NOTFOUND, ColorSchemes::ImportColorScheme(&mgr, env::GetTemporaryPath()));
+		EXPECT_EQ(0xf8bd38u, static_cast<uint32_t>(mgr.GetInt(OPT_CLR_SEMANTIC_FOCUS)));
+	}
+
 	TEST(ColorSchemesTest, LoadAndSaveRoundTripOptionalColors)
 	{
 		CRegOptionsMgr mgr(_T("Thingamahoochie\\WinMerge\\UnitTestingColorSchemes"));

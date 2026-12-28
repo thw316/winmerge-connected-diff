@@ -82,7 +82,7 @@ int ImportColorScheme(COptionsMgr* pOptionsMgr, const String& path)
 {
 	if (pOptionsMgr == nullptr)
 		return COption::OPT_ERR;
-	if (!paths::DoesPathExist(path))
+	if (paths::DoesPathExist(path) != paths::IS_EXISTING_FILE)
 		return COption::OPT_NOTFOUND;
 	Options::DiffColors::ResetOptionalColors(pOptionsMgr);
 	return pOptionsMgr->ImportOptions(path);

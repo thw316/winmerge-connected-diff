@@ -462,9 +462,9 @@ void CLocationView::OnDraw(CDC* pDC)
 				{
 					if (bInsideDiff && (dwFlags & LF_DIFF))
 						cr[pane] = Options::DiffColors::ResolveColor(clrLocationSelDiff, cr[pane]);
-					else if (dwFlags & LF_DIFF)
+					else if (!bInsideDiff && (dwFlags & LF_DIFF))
 						cr[pane] = Options::DiffColors::ResolveColor(clrLocationDiff, cr[pane]);
-					else if (dwFlags & LF_GHOST)
+					else if (!bInsideDiff && (dwFlags & LF_GHOST))
 						cr[pane] = Options::DiffColors::ResolveColor(clrLocationDiffDeleted, cr[pane]);
 				}
 				CRect r(m_bar[pane].left, (*iter).top_coord, m_bar[pane].right, (*iter).bottom_coord);
