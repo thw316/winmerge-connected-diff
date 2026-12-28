@@ -351,7 +351,11 @@ void CHexLocationView::OnDraw(CDC* pDC)
 	const bool bHasFocusRing = TryGetOptionalColor(
 		pOptionsMgr, _T("Settings/SemanticFocusColor"), clrFocusRing);
 	const int dpiY = dc.GetDeviceCaps(LOGPIXELSY);
-	const int minOverviewPx = (std::max)(3, ::MulDiv(3, (dpiY > 0) ? dpiY : 96, 96));
+	const int minOverviewPx = bHasFocusRing
+		? (std::max)(3, ::MulDiv(3, (dpiY > 0) ? dpiY : 96, 96))
+		: 1;
+	const int yOffset = GetYOffset();
+	const int barMaxY = yOffset + m_metrics.barHeight;
 
 	for (int pane = 0; pane < pDoc->m_nBuffers; ++pane)
 	{
@@ -360,7 +364,7 @@ void CHexLocationView::OnDraw(CDC* pDC)
 			const COLORREF cr = (span.kind == HexLocationMap::DiffKind::Missing) ? clrDeleted : clrDiff;
 			CRect r(m_bar[pane].left, span.topY, m_bar[pane].right, span.bottomY);
 			if (r.Height() < minOverviewPx)
-				r.bottom = (std::min)(static_cast<long>(m_bar[pane].bottom), r.top + minOverviewPx);
+				r.bottom = (std::min)(static_cast<long>(barMaxY), r.top + minOverviewPx);
 			DrawRect(&dc, r, cr, false);
 		}
 	}
@@ -370,14 +374,15 @@ void CHexLocationView::OnDraw(CDC* pDC)
 	size_t selEnd = 0;
 	if (m_metrics.totalLines > 0 && GetSelectedDiffRange(selStart, selEnd))
 	{
-		const int yOffset = GetYOffset();
 		const uint64_t bpl = static_cast<uint64_t>(m_metrics.bytesPerLine);
 		const uint64_t startLine = selStart / bpl;
 		const uint64_t endLine = (selEnd / bpl) + 1;
 		int topY = static_cast<int>(startLine * m_metrics.lineInPix + yOffset);
 		int bottomY = static_cast<int>(endLine * m_metrics.lineInPix + yOffset);
-		topY = (std::clamp)(topY, yOffset, yOffset + m_metrics.barHeight - 1);
-		bottomY = (std::clamp)(bottomY, topY + minOverviewPx, yOffset + m_metrics.barHeight);
+		topY = (std::clamp)(topY, yOffset, (std::max)(yOffset, barMaxY - 1));
+		bottomY = (std::min)(barMaxY, (std::max)(bottomY, topY + minOverviewPx));
+		if (bottomY - topY < minOverviewPx)
+			topY = (std::max)(yOffset, bottomY - minOverviewPx);
 
 		for (int pane = 0; pane < pDoc->m_nBuffers; ++pane)
 		{
@@ -387,9 +392,12 @@ void CHexLocationView::OnDraw(CDC* pDC)
 			{
 				CRect focusRect(r);
 				focusRect.DeflateRect(1, 0);
-				if (focusRect.Height() < minOverviewPx)
-					focusRect.bottom = focusRect.top + minOverviewPx;
-				dc.Draw3dRect(focusRect, clrFocusRing, clrFocusRing);
+				if (focusRect.Width() > 0)
+				{
+					if (focusRect.Height() < minOverviewPx)
+						focusRect.bottom = (std::min)(static_cast<long>(barMaxY), focusRect.top + minOverviewPx);
+					dc.Draw3dRect(focusRect, clrFocusRing, clrFocusRing);
+				}
 			}
 		}
 		DrawDiffMarker(&dc, topY);
