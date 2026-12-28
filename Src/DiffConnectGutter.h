@@ -28,6 +28,11 @@ namespace DiffConnectGutter
 int GetConnectorGapWidth(HWND hWnd);
 
 /**
+ * @brief Return DPI-scaled width in pixels reserved in the left margin for +/-/~ semantic symbols.
+ */
+int GetSemanticSymbolColumnWidth(HWND hWnd);
+
+/**
  * @brief Build monotonic subline scroll anchors between two views of the same CMergeDoc.
  */
 std::vector<DiffConnectMap::AnchorPair> BuildViewScrollAnchors(

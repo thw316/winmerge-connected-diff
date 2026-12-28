@@ -156,6 +156,8 @@ public:
 	using CCrystalTextView::GetLineBySubLine;
 	using CCrystalTextView::GetLineHeight;
 	using CCrystalTextView::GetTopMarginHeight;
+	virtual int GetMarginWidth(CDC *pdc = nullptr) override;
+	using CCrystalTextView::GetMarginIconSize;
 	using CCrystalTextView::GetLineFlags;
 	const COLORSETTINGS& GetCachedColors() const { return m_cachedColors; }
 	void SetConnectDiffBlocks(bool bEnable, bool bRefreshView = true);
