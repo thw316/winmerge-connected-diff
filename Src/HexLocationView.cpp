@@ -487,13 +487,36 @@ void CHexLocationView::DrawDiffMarker(CDC* pDC, int yCoord)
 	pDC->SelectObject(pOldPen);
 }
 
+CHexMergeView* CHexLocationView::GetReferenceView() const
+{
+	CHexMergeDoc* pDoc = const_cast<CHexLocationView*>(this)->GetDocument();
+	if (pDoc == nullptr || pDoc->m_nBuffers < 2)
+		return nullptr;
+
+	CHexMergeView* pBest = nullptr;
+	size_t maxLen = 0;
+	for (int pane = 0; pane < pDoc->m_nBuffers; ++pane)
+	{
+		CHexMergeView* pView = pDoc->GetView(pane);
+		if (pView == nullptr || pView->GetInterface() == nullptr)
+			continue;
+		const size_t len = pView->GetLength();
+		if (pBest == nullptr || len > maxLen)
+		{
+			pBest = pView;
+			maxLen = len;
+		}
+	}
+	return pBest;
+}
+
 bool CHexLocationView::GetVisibleLineRange(int64_t& topLine, int64_t& bottomLine) const
 {
 	CHexMergeDoc* pDoc = const_cast<CHexLocationView*>(this)->GetDocument();
 	if (pDoc == nullptr || pDoc->m_nBuffers < 2 || m_metrics.totalLines == 0)
 		return false;
 
-	CHexMergeView* pView = pDoc->GetView(0);
+	CHexMergeView* pView = GetReferenceView();
 	if (pView == nullptr || pView->GetInterface() == nullptr)
 		return false;
 
@@ -658,7 +681,7 @@ void CHexLocationView::ScrollToYPos(int yPos)
 	if (pDoc == nullptr || pDoc->m_nBuffers < 2 || m_metrics.totalLines == 0 || m_metrics.barHeight <= 0)
 		return;
 
-	CHexMergeView* pRefView = pDoc->GetView(0);
+	CHexMergeView* pRefView = GetReferenceView();
 	if (pRefView == nullptr || pRefView->GetInterface() == nullptr)
 		return;
 
