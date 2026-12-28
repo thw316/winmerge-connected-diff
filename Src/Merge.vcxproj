@@ -1459,6 +1459,7 @@
     <ClCompile Include="PropCompareFolder.cpp" />
     <ClCompile Include="PropCompareImage.cpp" />
     <ClCompile Include="PropDirColors.cpp" />
+    <ClCompile Include="PropBinaryLocationColors.cpp" />
     <ClCompile Include="PropEditor.cpp" />
     <ClCompile Include="Common\PropertyPageHost.cpp" />
     <ClCompile Include="PropGeneral.cpp" />
@@ -1774,6 +1775,7 @@
     <ClInclude Include="PropCompareFolder.h" />
     <ClInclude Include="PropCompareImage.h" />
     <ClInclude Include="PropDirColors.h" />
+    <ClInclude Include="PropBinaryLocationColors.h" />
     <ClInclude Include="PropEditor.h" />
     <ClInclude Include="Common\PropertyPageHost.h" />
     <ClInclude Include="PropGeneral.h" />

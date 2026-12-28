@@ -20,6 +20,8 @@
 #include "MergeDoc.h"
 #include "BCMenu.h"
 #include "OptionsDef.h"
+#include "OptionsDiffColors.h"
+#include "MergeLineFlags.h"
 #include "Bitmap.h"
 #include "memdc.h"
 #include "SyntaxColors.h"
@@ -439,6 +441,11 @@ void CLocationView::OnDraw(CDC* pDC)
 		clrSemFocus = DiffConnectGutter::GetFocusRingColor(bDarkEditor);
 	}
 
+	const COptionsMgr* pOptionsMgr = GetOptionsMgr();
+	const CEColor clrLocationDiff = static_cast<uint32_t>(pOptionsMgr->GetInt(OPT_CLR_LOCATION_DIFF));
+	const CEColor clrLocationDiffDeleted = static_cast<uint32_t>(pOptionsMgr->GetInt(OPT_CLR_LOCATION_DIFF_DELETED));
+	const CEColor clrLocationSelDiff = static_cast<uint32_t>(pOptionsMgr->GetInt(OPT_CLR_LOCATION_SELECTED_DIFF));
+
 	vector<DiffBlock>::const_iterator iter = m_diffBlocks.begin();
 	for (; iter != m_diffBlocks.end(); ++iter)
 	{
@@ -518,6 +525,20 @@ void CLocationView::OnDraw(CDC* pDC)
 				{
 					// Draw block
 					pDoc->GetView(0, pane)->GetLineColors2((*iter).top_line, 0, cr[pane], crt, bwh);
+					const int topLine = static_cast<int>((*iter).top_line);
+					const DWORD dwFlags = (topLine >= 0 && topLine < pDoc->m_ptBuf[pane]->GetLineCount())
+						? pDoc->m_ptBuf[pane]->GetLineFlags(topLine)
+						: 0;
+					const bool bSpecialDiff = (dwFlags & (LF_MOVED | LF_TRIVIAL | LF_SNP)) != 0;
+					if (!bSpecialDiff)
+					{
+						if (bInsideDiff && (dwFlags & LF_DIFF))
+							cr[pane] = Options::DiffColors::ResolveColor(clrLocationSelDiff, cr[pane]);
+						else if (!bInsideDiff && (dwFlags & LF_DIFF))
+							cr[pane] = Options::DiffColors::ResolveColor(clrLocationDiff, cr[pane]);
+						else if (!bInsideDiff && (dwFlags & LF_GHOST))
+							cr[pane] = Options::DiffColors::ResolveColor(clrLocationDiffDeleted, cr[pane]);
+					}
 					CRect r(m_bar[pane].left, (*iter).top_coord, m_bar[pane].right, (*iter).bottom_coord);
 					DrawRect(&dc, r, cr[pane], bInsideDiff);
 				}
@@ -1167,6 +1188,11 @@ void CLocationView::DrawDiffMarker(CDC* pDC, int yCoord)
 	points[2].y = yCoord + DIFFMARKER_BOTTOM;
 
 	COLORREF clrBlue = GetSysColor(COLOR_ACTIVECAPTION);
+	if (COptionsMgr* pOptionsMgr = GetOptionsMgr())
+	{
+		const CEColor optFocus = static_cast<uint32_t>(pOptionsMgr->GetInt(OPT_CLR_SEMANTIC_FOCUS));
+		clrBlue = static_cast<COLORREF>(Options::DiffColors::ResolveColor(optFocus, CEColor(clrBlue)));
+	}
 	CPen penDarkBlue(PS_SOLID, 0, CEColor::GetDarkenColor(clrBlue, 0.9f));
 	CPen* oldObj = (CPen*)pDC->SelectObject(&penDarkBlue);
 	CBrush brushBlue(clrBlue);

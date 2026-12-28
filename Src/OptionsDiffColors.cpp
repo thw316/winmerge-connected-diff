@@ -39,6 +39,18 @@ void Init(COptionsMgr *pOptionsMgr)
 	pOptionsMgr->InitOption(OPT_CLR_SELECTED_WORDDIFF, (int)CEColor(255,160,160));
 	pOptionsMgr->InitOption(OPT_CLR_SELECTED_WORDDIFF_DELETED, (int)CEColor(200,129,108));
 	pOptionsMgr->InitOption(OPT_CLR_SELECTED_WORDDIFF_TEXT, (int)CEColor(0,0,0));
+	pOptionsMgr->InitOption(OPT_CLR_BINARY_DIFF, static_cast<int>(COLOR_NONE));
+	pOptionsMgr->InitOption(OPT_CLR_BINARY_DIFF_TEXT, static_cast<int>(COLOR_NONE));
+	pOptionsMgr->InitOption(OPT_CLR_SELECTED_BINARY_DIFF, static_cast<int>(COLOR_NONE));
+	pOptionsMgr->InitOption(OPT_CLR_SELECTED_BINARY_DIFF_TEXT, static_cast<int>(COLOR_NONE));
+	pOptionsMgr->InitOption(OPT_CLR_BINARY_SEPARATOR, static_cast<int>(COLOR_NONE));
+	pOptionsMgr->InitOption(OPT_CLR_LOCATION_DIFF, static_cast<int>(COLOR_NONE));
+	pOptionsMgr->InitOption(OPT_CLR_LOCATION_DIFF_DELETED, static_cast<int>(COLOR_NONE));
+	pOptionsMgr->InitOption(OPT_CLR_LOCATION_SELECTED_DIFF, static_cast<int>(COLOR_NONE));
+	pOptionsMgr->InitOption(OPT_CLR_SEMANTIC_ADDITION, static_cast<int>(COLOR_NONE));
+	pOptionsMgr->InitOption(OPT_CLR_SEMANTIC_DELETION, static_cast<int>(COLOR_NONE));
+	pOptionsMgr->InitOption(OPT_CLR_SEMANTIC_MODIFICATION, static_cast<int>(COLOR_NONE));
+	pOptionsMgr->InitOption(OPT_CLR_SEMANTIC_FOCUS, static_cast<int>(COLOR_NONE));
 	pOptionsMgr->InitOption(OPT_CLR_DEFAULT_TEXT_COLORING, true);
 }
 
@@ -71,6 +83,18 @@ void Load(const COptionsMgr *pOptionsMgr, COLORSETTINGS& colors)
 	colors.clrSelWordDiff = pOptionsMgr->GetInt(OPT_CLR_SELECTED_WORDDIFF);
 	colors.clrSelWordDiffDeleted = pOptionsMgr->GetInt(OPT_CLR_SELECTED_WORDDIFF_DELETED);
 	colors.clrSelWordDiffText = pOptionsMgr->GetInt(OPT_CLR_SELECTED_WORDDIFF_TEXT);
+	colors.clrBinaryDiff = pOptionsMgr->GetInt(OPT_CLR_BINARY_DIFF);
+	colors.clrBinaryDiffText = pOptionsMgr->GetInt(OPT_CLR_BINARY_DIFF_TEXT);
+	colors.clrSelBinaryDiff = pOptionsMgr->GetInt(OPT_CLR_SELECTED_BINARY_DIFF);
+	colors.clrSelBinaryDiffText = pOptionsMgr->GetInt(OPT_CLR_SELECTED_BINARY_DIFF_TEXT);
+	colors.clrBinarySeparator = pOptionsMgr->GetInt(OPT_CLR_BINARY_SEPARATOR);
+	colors.clrLocationDiff = pOptionsMgr->GetInt(OPT_CLR_LOCATION_DIFF);
+	colors.clrLocationDiffDeleted = pOptionsMgr->GetInt(OPT_CLR_LOCATION_DIFF_DELETED);
+	colors.clrLocationSelDiff = pOptionsMgr->GetInt(OPT_CLR_LOCATION_SELECTED_DIFF);
+	colors.clrSemanticAddition = pOptionsMgr->GetInt(OPT_CLR_SEMANTIC_ADDITION);
+	colors.clrSemanticDeletion = pOptionsMgr->GetInt(OPT_CLR_SEMANTIC_DELETION);
+	colors.clrSemanticModification = pOptionsMgr->GetInt(OPT_CLR_SEMANTIC_MODIFICATION);
+	colors.clrSemanticFocus = pOptionsMgr->GetInt(OPT_CLR_SEMANTIC_FOCUS);
 }
 
 void Save(COptionsMgr *pOptionsMgr, const COLORSETTINGS& colors)
@@ -102,6 +126,34 @@ void Save(COptionsMgr *pOptionsMgr, const COLORSETTINGS& colors)
 	pOptionsMgr->SaveOption(OPT_CLR_SELECTED_WORDDIFF, (int)colors.clrSelWordDiff);
 	pOptionsMgr->SaveOption(OPT_CLR_SELECTED_WORDDIFF_DELETED, (int)colors.clrSelWordDiffDeleted);
 	pOptionsMgr->SaveOption(OPT_CLR_SELECTED_WORDDIFF_TEXT, (int)colors.clrSelWordDiffText);
+	pOptionsMgr->SaveOption(OPT_CLR_BINARY_DIFF, (int)colors.clrBinaryDiff);
+	pOptionsMgr->SaveOption(OPT_CLR_BINARY_DIFF_TEXT, (int)colors.clrBinaryDiffText);
+	pOptionsMgr->SaveOption(OPT_CLR_SELECTED_BINARY_DIFF, (int)colors.clrSelBinaryDiff);
+	pOptionsMgr->SaveOption(OPT_CLR_SELECTED_BINARY_DIFF_TEXT, (int)colors.clrSelBinaryDiffText);
+	pOptionsMgr->SaveOption(OPT_CLR_BINARY_SEPARATOR, (int)colors.clrBinarySeparator);
+	pOptionsMgr->SaveOption(OPT_CLR_LOCATION_DIFF, (int)colors.clrLocationDiff);
+	pOptionsMgr->SaveOption(OPT_CLR_LOCATION_DIFF_DELETED, (int)colors.clrLocationDiffDeleted);
+	pOptionsMgr->SaveOption(OPT_CLR_LOCATION_SELECTED_DIFF, (int)colors.clrLocationSelDiff);
+	pOptionsMgr->SaveOption(OPT_CLR_SEMANTIC_ADDITION, (int)colors.clrSemanticAddition);
+	pOptionsMgr->SaveOption(OPT_CLR_SEMANTIC_DELETION, (int)colors.clrSemanticDeletion);
+	pOptionsMgr->SaveOption(OPT_CLR_SEMANTIC_MODIFICATION, (int)colors.clrSemanticModification);
+	pOptionsMgr->SaveOption(OPT_CLR_SEMANTIC_FOCUS, (int)colors.clrSemanticFocus);
+}
+
+void ResetOptionalColors(COptionsMgr *pOptionsMgr)
+{
+	pOptionsMgr->SaveOption(OPT_CLR_BINARY_DIFF, static_cast<int>(COLOR_NONE));
+	pOptionsMgr->SaveOption(OPT_CLR_BINARY_DIFF_TEXT, static_cast<int>(COLOR_NONE));
+	pOptionsMgr->SaveOption(OPT_CLR_SELECTED_BINARY_DIFF, static_cast<int>(COLOR_NONE));
+	pOptionsMgr->SaveOption(OPT_CLR_SELECTED_BINARY_DIFF_TEXT, static_cast<int>(COLOR_NONE));
+	pOptionsMgr->SaveOption(OPT_CLR_BINARY_SEPARATOR, static_cast<int>(COLOR_NONE));
+	pOptionsMgr->SaveOption(OPT_CLR_LOCATION_DIFF, static_cast<int>(COLOR_NONE));
+	pOptionsMgr->SaveOption(OPT_CLR_LOCATION_DIFF_DELETED, static_cast<int>(COLOR_NONE));
+	pOptionsMgr->SaveOption(OPT_CLR_LOCATION_SELECTED_DIFF, static_cast<int>(COLOR_NONE));
+	pOptionsMgr->SaveOption(OPT_CLR_SEMANTIC_ADDITION, static_cast<int>(COLOR_NONE));
+	pOptionsMgr->SaveOption(OPT_CLR_SEMANTIC_DELETION, static_cast<int>(COLOR_NONE));
+	pOptionsMgr->SaveOption(OPT_CLR_SEMANTIC_MODIFICATION, static_cast<int>(COLOR_NONE));
+	pOptionsMgr->SaveOption(OPT_CLR_SEMANTIC_FOCUS, static_cast<int>(COLOR_NONE));
 }
 
 }}

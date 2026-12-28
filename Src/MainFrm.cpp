@@ -4548,7 +4548,7 @@ void CMainFrame::OnSettingChange(UINT uFlags, LPCTSTR lpszSection)
 			const String path = ColorSchemes::GetColorSchemePath(dmTypeNew == DarkMode::DarkModeType::dark ?
 				GetOptionsMgr()->GetString(OPT_COLOR_SCHEME_DARK) : GetOptionsMgr()->GetString(OPT_COLOR_SCHEME));
 			SysColorHook::Unhook(AfxGetInstanceHandle());
-			GetOptionsMgr()->ImportOptions(path);
+			ColorSchemes::ImportColorScheme(GetOptionsMgr(), path);
 			GetOptionsMgr()->SaveOption(OPT_COLOR_MODE_EFFECTIVE, dmTypeNew == DarkMode::DarkModeType::dark ? 1 : 0);
 
 			Options::SyntaxColors::Load(GetOptionsMgr(), theApp.GetMainSyntaxColors());

@@ -114,7 +114,7 @@ void PropColorSchemes::UpdateColorScheme()
 	String path = ColorSchemes::GetColorSchemePath(dmType == DarkMode::DarkModeType::dark ? m_sColorSchemeDark : m_sColorScheme);
 	WriteOptions();
 	SysColorHook::Unhook(AfxGetInstanceHandle());
-	auto result = GetOptionsMgr()->ImportOptions(path);
+	auto result = ColorSchemes::ImportColorScheme(GetOptionsMgr(), path);
 	if (GetOptionsMgr()->GetBool(OPT_SYSCOLOR_HOOK_ENABLED))
 		SysColorHook::Hook(AfxGetInstanceHandle());
 	if (result != COption::OPT_OK)
