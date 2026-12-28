@@ -84,9 +84,9 @@ void Init(COptionsMgr *pOptions)
 	pOptions->InitOption(OPT_VIEW_TOPMARGIN, false);
 	pOptions->InitOption(OPT_VIEW_TOPMARGIN_TABLE, true);
 	pOptions->InitOption(OPT_VIEW_ZOOM, 1000, 100, 8000);
-	pOptions->InitOption(OPT_VIEW_CONNECT_DIFF_BLOCKS, false);
-	pOptions->InitOption(OPT_DIFF_PANE_SINGLE_LINE, false);
-	pOptions->InitOption(OPT_DIFF_PANE_FOLLOW_CURSOR, false);
+	pOptions->InitOption(OPT_VIEW_CONNECT_DIFF_BLOCKS, true);
+	pOptions->InitOption(OPT_DIFF_PANE_SINGLE_LINE, true);
+	pOptions->InitOption(OPT_DIFF_PANE_FOLLOW_CURSOR, true);
 	pOptions->InitOption(OPT_LINE_NUMBER_USED_AS_HEADERS, -1);
 	pOptions->InitOption(OPT_DIFF_CONTEXT, (int)-1);
 	pOptions->InitOption(OPT_INVERT_DIFF_CONTEXT, false);
@@ -271,10 +271,10 @@ void Init(COptionsMgr *pOptions)
 	pOptions->InitOption(OPT_MRU_MAX, 15, 0, 128);
 	pOptions->InitOption(OPT_SHOW_RECENT_COMPARES, false);
 
-	pOptions->InitOption(OPT_COLOR_MODE, 0, 0, 2);
+	pOptions->InitOption(OPT_COLOR_MODE, 1, 0, 2);
 	pOptions->InitOption(OPT_COLOR_MODE_EFFECTIVE, 0, 0, 1);
-	pOptions->InitOption(OPT_COLOR_SCHEME, _T("Default"));
-	pOptions->InitOption(OPT_COLOR_SCHEME_DARK, _T("VS Dark"));
+	pOptions->InitOption(OPT_COLOR_SCHEME, _T("Focus Accessible Light"));
+	pOptions->InitOption(OPT_COLOR_SCHEME_DARK, _T("Focus Accessible Dark"));
 
 	pOptions->InitOption(OPT_SYSCOLOR_HOOK_ENABLED, false);
 	pOptions->InitOption(OPT_SYSCOLOR_HOOK_COLORS, _T(""));
